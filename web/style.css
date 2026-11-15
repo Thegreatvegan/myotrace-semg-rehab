@@ -63,8 +63,10 @@ svg text{fill:var(--muted);font-family:var(--mono);font-size:10px}
 .livegrid{display:grid;grid-template-columns:1fr 320px;gap:16px}
 #traces{width:100%;height:auto;background:#060b11;border-radius:6px;display:block}
 .handcard{text-align:center}
-#hand{width:140px;height:190px;vertical-align:top}
-#handside{width:150px;height:190px;vertical-align:top}
+.livegrid{grid-template-columns:1fr 380px!important}
+#hand{width:150px;height:200px;vertical-align:top}
+#handside{width:170px;height:200px;vertical-align:top}
+@media (max-width:900px){.livegrid{grid-template-columns:1fr!important}}
 .sidefinger{fill:url(#skin);stroke:var(--accent);stroke-width:1.4}
 #sideg,#sidefingers{transition:transform .35s cubic-bezier(.3,.7,.3,1);transform-box:view-box}
 .palmlbl{font-size:9px}

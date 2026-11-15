@@ -1,0 +1,38 @@
+{
+ "baseline": {
+  "accuracy": 0.7445600756859035,
+  "macro_f1": 0.7433790668683685
+ },
+ "baseline+finetune": {
+  "accuracy": 0.8902554399243141,
+  "macro_f1": 0.8896883912660174
+ },
+ "rest_z": {
+  "accuracy": 0.7455061494796594,
+  "macro_f1": 0.743859238928164
+ },
+ "rest_z+finetune": {
+  "accuracy": 0.8940397350993378,
+  "macro_f1": 0.8931640949367191
+ },
+ "rest_logz": {
+  "accuracy": 0.5525070955534531,
+  "macro_f1": 0.5522137318068903
+ },
+ "rest_logz+finetune": {
+  "accuracy": 0.8438978240302744,
+  "macro_f1": 0.8439026502097238
+ },
+ "_protocol": {
+  "n_eval_windows": 1057,
+  "heldout": [
+   3,
+   15,
+   16,
+   22,
+   25,
+   31
+  ],
+  "note": "Evaluated on 2nd attempts of held-out subjects; 1st attempts are calibration only."
+ }
+}
