@@ -43,12 +43,21 @@
 <main>
 <!-- ============ REPORT ============ -->
 <section id="report" class="tab active">
+  <div class="summary" id="summary"></div>
+  <div class="card">
+    <h2>Automated findings</h2>
+    <ul id="flags" class="flags"></ul>
+  </div>
+  <div class="card">
+    <h2>Attempt timeline: bar height = control score for each attempt</h2>
+    <div id="timeline" class="timeline"></div>
+  </div>
+  <details class="detail">
+  <summary>Clinical detail: reference z-scores, per-gesture table, muscle patterns, confusion matrix</summary>
   <div class="kpis" id="kpis"></div>
   <div class="grid2">
     <div class="card">
-      <h2>Automated findings</h2>
-      <ul id="flags" class="flags"></ul>
-      <h3>Gesture substitution patterns</h3>
+      <h2>Gesture substitution patterns</h2>
       <div id="subs" class="muted"></div>
     </div>
     <div class="card">
@@ -73,10 +82,7 @@
       <img id="cmimg" class="cm" alt="confusion matrix">
     </div>
   </div>
-  <div class="card">
-    <h2>Attempt timeline</h2>
-    <div id="timeline" class="timeline"></div>
-  </div>
+  </details>
 </section>
 
 <!-- ============ LIVE ============ -->

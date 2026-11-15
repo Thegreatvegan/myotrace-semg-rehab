@@ -70,8 +70,9 @@ $("#upload").onchange = async (e) => {
 async function loadReport() {
   $("#kpis").innerHTML = `<div class="kpi"><div class="l">Analysing…</div></div>`;
   let r;
+  $("#summary").innerHTML = `<div class="sum"><div class="q">Analysing session…</div></div>`;
   try { r = await api(`/api/report/${PID}/${SERIES}`); }
-  catch (e) { $("#kpis").innerHTML = `<div class="kpi"><div class="l">${e.message}</div></div>`; return; }
+  catch (e) { $("#summary").innerHTML = `<div class="sum bad"><div class="q">${e.message}</div></div>`; $("#kpis").innerHTML = `<div class="kpi"><div class="l">${e.message}</div></div>`; return; }
   if (r.mode !== "scored") return renderDecodeOnly(r);
   const below = r.gestures.filter((g) => g.z < -1).length;
   const fat = r.gestures.filter((g) => g.fatigue).length;
@@ -84,6 +85,7 @@ async function loadReport() {
     kpi("Gestures below reference", `${below}/${r.gestures.length}`, "z < −1", below ? "var(--warn)" : "var(--accent)"),
     kpi("Fatigue flags", fat, "RMS ↓ / MDF ↓ across attempts", fat ? "var(--warn)" : "var(--accent)"),
   ].join("");
+  renderSummary(r, normOverall);
   $("#flags").innerHTML = r.flags.length
     ? r.flags.map((f) => `<li class="${/SD below|atypical/.test(f) ? "bad" : ""}">${f}</li>`).join("")
     : `<li class="ok">All gestures within the reference range; no fatigue markers detected.</li>`;
@@ -96,10 +98,28 @@ async function loadReport() {
   renderRadars(r);
   renderTimeline(r);
 }
+function renderSummary(r, ref) {
+  const moves = r.gestures.filter((g) => g.gesture !== 1);
+  const weak = moves.reduce((a, g) => (g.control_score < a.control_score ? g : a), moves[0]);
+  const fat = r.gestures.filter((g) => g.fatigue);
+  const comp = r.substitutions.find((s) => s.instructed !== "Rest");
+  const card = (cls, q, a, e) => `<div class="sum ${cls}"><div class="q">${q}</div><div class="a">${a}</div><div class="e">${e}</div></div>`;
+  $("#summary").innerHTML = [
+    card(weak.z < -1 ? "bad" : "warn", "Weakest movement", `${weak.name}: <b>${fmt(weak.control_score, 0)}</b>/100`,
+      `Healthy reference for this movement: ${fmt(weak.norm_mean, 0)}/100`),
+    card(fat.length ? "warn" : "", "Fatigue detected", fat.length ? `<b>${fat.length}</b> movement${fat.length > 1 ? "s" : ""}` : "None",
+      fat.length ? fat.map((g) => g.name).join(", ") + ": muscle signal weakened on the repeat attempt" : "Muscle signal held steady across repeat attempts"),
+    card(comp ? "warn" : "", "Compensation", comp ? `Trying <b>${comp.instructed.toLowerCase()}</b> → does <b>${comp.decoded.toLowerCase()}</b> ${fmt(comp.rate * 100, 0)}% of the time` : "None found",
+      comp ? "The muscles recruited look like a different movement" : "Each movement uses its own muscle pattern"),
+    card(r.overall_score < ref - 10 ? "warn" : "", "Overall motor control", `<b>${fmt(r.overall_score, 0)}</b> vs. healthy <b>${fmt(ref, 0)}</b>`,
+      "0–100: how clearly each attempted movement shows up in the muscle signal"),
+  ].join("");
+}
 function kpi(l, v, d, color) {
   return `<div class="kpi"><div class="l">${l}</div><div class="v" style="color:${color || "var(--text)"}">${v}</div><div class="d">${d}</div></div>`;
 }
 function renderDecodeOnly(r) {
+  $("#summary").innerHTML = "";
   $("#kpis").innerHTML = kpi("Windows decoded", r.n_windows, "unlabelled upload") + kpi("Mean confidence", fmt(r.mean_confidence, 0) + "%", "max class probability");
   $("#flags").innerHTML = r.flags.map((f) => `<li>${f}</li>`).join("");
   $("#subs").innerHTML = Object.entries(r.decoded_counts).map(([k, v]) => `<div class="mono">${k}: ${v} windows</div>`).join("");
