@@ -20,7 +20,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, classification_report
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GroupKFold, train_test_split
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -150,6 +150,28 @@ def main():
     te = np.isin(g, heldout)
     m_loso = make_model().fit(X[~te], y[~te])
     r_loso = evaluate("subject_heldout", m_loso, X[te], y[te], groups=g[te], attempts=att[te])
+
+    # normative reference cohort: out-of-fold control scores for every training subject
+    # (GroupKFold so each subject is scored by a model that never saw them)
+    print("\nBuilding normative reference (5-fold GroupKFold over training subjects)...")
+    tr_idx = np.flatnonzero(~te)
+    oof = np.zeros((len(tr_idx), len(CLASSES)))
+    for k, (a, b) in enumerate(GroupKFold(5).split(X[tr_idx], y[tr_idx], g[tr_idx])):
+        m = make_model().fit(X[tr_idx[a]], y[tr_idx[a]])
+        oof[b] = m.predict_proba(X[tr_idx[b]])
+    ytr_, gtr_ = y[tr_idx], g[tr_idx]
+    intended = oof[np.arange(len(ytr_)), np.searchsorted(CLASSES, ytr_)] * 100
+    norms = {"control_score": {}, "synergy_template": {}}
+    rms = X[:, :8]
+    unit = rms / np.linalg.norm(rms, axis=1, keepdims=True).clip(min=1e-12)
+    for c in CLASSES:
+        per_sub = [float(intended[(ytr_ == c) & (gtr_ == s)].mean()) for s in np.unique(gtr_)]
+        norms["control_score"][c] = dict(mean=float(np.mean(per_sub)), sd=float(np.std(per_sub, ddof=1)), values=per_sub)
+        tmpl = unit[tr_idx][ytr_ == c].mean(0)
+        norms["synergy_template"][c] = (tmpl / np.linalg.norm(tmpl)).tolist()
+        print(f"  {GESTURES[c]:<17} normative control score {np.mean(per_sub):5.1f} +/- {np.std(per_sub, ddof=1):4.1f}")
+    with open(os.path.join(OUT, "norms.json"), "w") as f:
+        json.dump(norms, f)
 
     rf = m_loso.named_steps["randomforestclassifier"]
     importances = dict(zip(FEATURE_NAMES, map(float, rf.feature_importances_)))

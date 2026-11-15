@@ -1,0 +1,42 @@
+﻿Loading 36 subjects and extracting features (200 ms windows, 50% overlap)...
+13818 windows x 24 features in 34.0s; class counts: {1: 2309, 2: 2229, 3: 2305, 4: 2317, 5: 2318, 6: 2340}
+
+=== random_80_20 ===
+windows: 2764
+accuracy : 0.9501  (95% CI 0.9421-0.9584)
+macro F1 : 0.9502  (95% CI 0.9426-0.9583)
+ECE      : 0.1063
+confusion matrix (rows=true, cols=pred): ['Rest', 'Fist', 'Wrist flexion', 'Wrist extension', 'Radial deviation', 'Ulnar deviation']
+[[461   0   0   0   1   0]
+ [  3 437   2   0   0   4]
+ [  2   5 432   0   2  20]
+ [  0   0   0 431  27   5]
+ [  3   1   0  24 436   0]
+ [  3   0  28   7   1 429]]
+
+=== subject_heldout ===
+windows: 2155
+accuracy : 0.7666  (95% CI 0.7489-0.7838)
+macro F1 : 0.7667  (95% CI 0.7487-0.7828)
+ECE      : 0.0357
+attempt-level accuracy: 0.7847 over 144 attempts
+per held-out subject: {3: 0.833, 15: 0.676, 16: 0.889, 22: 0.423, 25: 0.925, 31: 0.841}
+confusion matrix (rows=true, cols=pred): ['Rest', 'Fist', 'Wrist flexion', 'Wrist extension', 'Radial deviation', 'Ulnar deviation']
+[[352   0   0   0   0   0]
+ [  0 244  71   0  39   0]
+ [  0  47 293   0   3  17]
+ [  0   1   6 286  52  12]
+ [  2   4  14  63 275   4]
+ [  0  44 100   6  18 202]]
+
+Building normative reference (5-fold GroupKFold over training subjects)...
+  Rest              normative control score  92.3 +/- 17.0
+  Fist              normative control score  74.3 +/- 18.9
+  Wrist flexion     normative control score  64.4 +/- 21.1
+  Wrist extension   normative control score  73.2 +/- 18.0
+  Radial deviation  normative control score  68.0 +/- 20.2
+  Ulnar deviation   normative control score  63.6 +/- 22.4
+
+Held-out (unseen) subjects: [3, 15, 16, 22, 25, 31]
+Generalization gap (random split - unseen subjects): 18.3 pts
+Saved models + metrics to C:\Users\shrin\OneDrive\Documents\Vedant\multichannel_sachacks\models in 51.9s

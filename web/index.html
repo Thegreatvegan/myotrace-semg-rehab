@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyoTrace · sEMG Rehabilitation Analytics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 40 24" class="logo"><polyline points="0,12 8,12 11,3 15,21 19,6 22,16 25,12 40,12" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    <div>
+      <h1>MyoTrace</h1>
+      <div class="sub">Surface-EMG motor-control analytics for upper-limb rehabilitation</div>
+    </div>
+  </div>
+  <div class="controls">
+    <label>Patient
+      <select id="patient"></select>
+    </label>
+    <label>Session
+      <select id="series"><option value="1">Session 1</option><option value="2">Session 2</option></select>
+    </label>
+    <label class="btn" title="CSV/TSV with columns time, ch1..ch8, class. Select 1 or 2 files (2 = two sessions).">
+      Upload EMG
+      <input type="file" id="upload" multiple accept=".csv,.txt,.tsv" hidden>
+    </label>
+  </div>
+</header>
+<div class="ruo">RESEARCH USE ONLY · Clinical decision-support prototype · Not a diagnostic device · Model trained on 30 subjects; demo patients are 6 subjects the model has never seen</div>
+
+<nav id="tabs">
+  <button data-tab="report" class="active">Session report</button>
+  <button data-tab="live">Live playback</button>
+  <button data-tab="progress">Progress</button>
+  <button data-tab="validation">Model validation</button>
+  <button data-tab="research">Research &amp; methods</button>
+</nav>
+
+<main>
+<!-- ============ REPORT ============ -->
+<section id="report" class="tab active">
+  <div class="kpis" id="kpis"></div>
+  <div class="grid2">
+    <div class="card">
+      <h2>Automated findings</h2>
+      <ul id="flags" class="flags"></ul>
+      <h3>Gesture substitution patterns</h3>
+      <div id="subs" class="muted"></div>
+    </div>
+    <div class="card">
+      <h2>Control score vs. reference cohort</h2>
+      <div class="legend"><span class="sw patient"></span>Patient (95% CI) <span class="sw band"></span>Reference mean ± 1 SD (n = 30, out-of-fold)</div>
+      <svg id="scorechart" viewBox="0 0 520 250"></svg>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Per-gesture motor-control profile</h2>
+    <div class="tablewrap"><table id="gtable"></table></div>
+    <p class="note">Control score = mean Random-Forest probability of the instructed gesture across that gesture's 200 ms windows (0–100). z / percentile are relative to out-of-fold scores of the 30-subject reference cohort. Synergy = cosine similarity of the 8-channel RMS activation vector to the cohort template (1.00 = identical spatial recruitment). ΔRMS / ΔMDF compare the last attempt with the first: amplitude loss and median-frequency downshift are markers of neuromuscular fatigue.</p>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h2>Spatial muscle-activation patterns</h2>
+      <div class="legend"><span class="sw patient"></span>Patient <span class="sw tmpl"></span>Cohort template · 8 electrodes around the forearm</div>
+      <div id="radars" class="radars"></div>
+    </div>
+    <div class="card">
+      <h2>Decoding confusion matrix (this session)</h2>
+      <img id="cmimg" class="cm" alt="confusion matrix">
+    </div>
+  </div>
+  <div class="card">
+    <h2>Attempt timeline</h2>
+    <div id="timeline" class="timeline"></div>
+  </div>
+</section>
+
+<!-- ============ LIVE ============ -->
+<section id="live" class="tab">
+  <div class="livebar">
+    <button id="play" class="btn primary">▶ Stream session</button>
+    <label>Speed <select id="speed"><option>1</option><option>2</option><option>4</option></select>× real time</label>
+    <span id="clock" class="mono">t = 0.0 s</span>
+    <span id="agree" class="mono muted"></span>
+  </div>
+  <div class="livegrid">
+    <div class="card">
+      <h2>8-channel sEMG (MYO armband, display decimated to 250 Hz)</h2>
+      <canvas id="traces" width="900" height="460"></canvas>
+    </div>
+    <div class="card handcard">
+      <div class="instructed">Instructed: <b id="truelabel">—</b></div>
+      <svg id="hand" viewBox="0 0 200 270">
+        <defs>
+          <linearGradient id="skin" x1="0" x2="1"><stop offset="0" stop-color="#2b4a63"/><stop offset="1" stop-color="#1d3346"/></linearGradient>
+        </defs>
+        <rect x="72" y="200" width="56" height="70" rx="10" class="arm"/>
+        <g id="handg">
+          <rect x="66" y="118" width="68" height="86" rx="18" class="palm"/>
+          <g class="finger" style="transform-origin:76px 122px"><rect x="68" y="62" width="15" height="62" rx="7.5"/></g>
+          <g class="finger" style="transform-origin:93px 120px"><rect x="85" y="48" width="15" height="74" rx="7.5"/></g>
+          <g class="finger" style="transform-origin:109px 120px"><rect x="101" y="54" width="15" height="68" rx="7.5"/></g>
+          <g class="finger" style="transform-origin:124px 124px"><rect x="117" y="72" width="14" height="54" rx="7"/></g>
+          <g id="thumb" style="transform-origin:70px 180px"><rect x="40" y="128" width="15" height="56" rx="7.5" transform="rotate(-28 47 156)"/></g>
+        </g>
+        <path id="motionarrow" d="" class="arrow"/>
+      </svg>
+      <div class="pred"><span id="predlabel">—</span><span id="predconf" class="mono"></span></div>
+      <div id="probbars" class="probbars"></div>
+      <h3>Electrode activation (RMS)</h3>
+      <svg id="ring" viewBox="0 0 160 160"></svg>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PROGRESS ============ -->
+<section id="progress" class="tab">
+  <div class="card">
+    <h2>Session 1 → Session 2: change in control score</h2>
+    <div class="legend"><span class="sw s1"></span>Session 1 <span class="sw s2"></span>Session 2</div>
+    <svg id="progchart" viewBox="0 0 720 280"></svg>
+  </div>
+  <div class="card">
+    <h2>Statistical comparison</h2>
+    <div class="tablewrap"><table id="progtable"></table></div>
+    <p class="note">Two-sided Mann–Whitney U on window-level intended-class probabilities; effect size is Cliff's δ (|δ| &lt; 0.147 negligible, &lt; 0.33 small, &lt; 0.474 medium, otherwise large; Romano et al. 2006). Overlapping windows are not independent, so p-values are optimistic; read effect size first. The UCI series are recorded in the same visit and stand in for longitudinal sessions here.</p>
+  </div>
+</section>
+
+<!-- ============ VALIDATION ============ -->
+<section id="validation" class="tab">
+  <div class="grid2" id="valcards"></div>
+  <div class="grid2">
+    <div class="card"><h2>Confusion matrix · random 80/20 (paper protocol)</h2><img src="/figures/cm_random_80_20.png" class="cm light" alt=""></div>
+    <div class="card"><h2>Confusion matrix · 6 unseen subjects</h2><img src="/figures/cm_subject_heldout.png" class="cm light" alt=""></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>Reliability diagram (calibration of the control score)</h2><svg id="reliab" viewBox="0 0 320 300"></svg><p class="note" id="ecenote"></p></div>
+    <div class="card"><h2>Feature importance (Gini, subject-held-out model)</h2><div id="fimp"></div><h3>Per-subject accuracy (unseen)</h3><div id="persub"></div></div>
+  </div>
+</section>
+
+<!-- ============ RESEARCH ============ -->
+<section id="research" class="tab">
+  <div class="card research">
+    <h2>Foundational work</h2>
+    <div class="cite">
+      <div class="ctitle">Multichannel EMG-based gesture recognition utilizing advanced machine learning techniques: A random forest classifier for high-precision signal classification</div>
+      <div>Tallapragada D., Sagare V. <i>World Journal of Advanced Research and Reviews</i>, 2024, 24(02), 323–332.</div>
+      <a href="https://doi.org/10.30574/wjarr.2024.24.2.3332" target="_blank" rel="noopener">doi:10.30574/wjarr.2024.24.2.3332</a>
+      <p>Established the pipeline MyoTrace reuses unchanged: StandardScaler → Random Forest (100 trees, Gini, random_state = 42) on per-channel RMS, waveform length and zero-crossing rate from the 8-electrode MYO armband, for 6 hand/wrist gestures (36 subjects, UCI). Reported 98.68 % accuracy.</p>
+    </div>
+    <div class="cite">
+      <div class="ctitle">Improving Fast EMG Classification for Hand Gesture Recognition</div>
+      <div>Montecinos et al., Department of Mechanical Engineering, Universidad de Chile. <i>Sensors</i> 2025, 25(22), 6980.</div>
+      <a href="https://www.mdpi.com/1424-8220/25/22/6980" target="_blank" rel="noopener">mdpi.com/1424-8220/25/22/6980</a>
+      <p>Compares RF, SVM and ANN on healthy and <b>post-stroke</b> cohorts and cites the WJARR 2024 Random-Forest hyperparameter findings. Reports ~90 % intra-patient but only 35–40 % cross-patient accuracy in stroke patients. That gap is why MyoTrace reports a subject-held-out estimate alongside the paper protocol.</p>
+    </div>
+    <h2>What MyoTrace adds</h2>
+    <ul class="adds">
+      <li><b>Honest generalisation.</b> Leave-subjects-out testing on 6 unseen people, bootstrap 95 % CIs, and attempt-level accuracy.</li>
+      <li><b>From classifier to clinical metric.</b> The decoder's intended-class probability becomes a 0–100 motor-control score with checked calibration (ECE, reliability diagram), so a score of 70 means about 70 % decodability.</li>
+      <li><b>Normative referencing.</b> Patient scores are expressed as z-scores and percentiles against an out-of-fold reference cohort, the same way lab values are reported.</li>
+      <li><b>Muscle-synergy fidelity.</b> Cosine similarity of the spatial activation pattern to the cohort template flags abnormal co-activation (e.g. flexor synergy after stroke).</li>
+      <li><b>Fatigue physiology.</b> RMS amplitude loss plus median-frequency downshift (spectral compression).</li>
+      <li><b>Longitudinal effect sizes.</b> Session-to-session change with Cliff's δ instead of raw deltas.</li>
+    </ul>
+    <h2>Limitations</h2>
+    <ul class="adds muted">
+      <li>The UCI cohort is healthy adults. Normative ranges and thresholds are not validated in stroke or amputee populations.</li>
+      <li>The two UCI recording series come from one visit, so "progress" here demonstrates the method, not real recovery.</li>
+      <li>Fatigue thresholds (15 % RMS, 8 % MDF) are heuristic; with only 2 attempts per gesture per session they are screening flags only.</li>
+      <li>The sampling rate of the MYO is low for spectral EMG analysis, so MDF values are relative indicators.</li>
+    </ul>
+    <h2>Dataset</h2>
+    <p class="muted">Lobov S., Krilova N., Kastalskiy I., Kazantsev V., Makarov V. A. <i>EMG data for gestures</i>. UCI Machine Learning Repository, 2019. <a href="https://archive.ics.uci.edu/dataset/481" target="_blank" rel="noopener">doi:10.24432/C5ZP5C</a></p>
+  </div>
+</section>
+</main>
+<footer class="muted">MyoTrace · SacHacks 2026 · "Prescribing Innovation"</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>
