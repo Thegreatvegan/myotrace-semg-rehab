@@ -116,7 +116,7 @@ function renderGestureTable(r) {
       <td>${fmt(g.norm_mean, 0)} ± ${fmt(g.norm_sd, 0)}</td>
       <td><span class="pill ${zc}">${sgn(g.z, 2)}</span></td>
       <td>${fmt(g.percentile, 0)}</td>
-      <td style="color:${g.synergy < 0.85 ? "var(--warn)" : "inherit"}">${fmt(g.synergy, 3)}</td>
+      <td style="color:${g.gesture !== 1 && g.synergy < 0.85 ? "var(--warn)" : "inherit"}">${g.gesture === 1 ? '<span class="muted" title="baseline: no voluntary synergy">n/a</span>' : fmt(g.synergy, 3)}</td>
       <td style="color:${g.rms_change <= -0.15 ? "var(--warn)" : "inherit"}">${sgn(g.rms_change * 100)}%</td>
       <td style="color:${g.mdf_change <= -0.08 ? "var(--warn)" : "inherit"}">${sgn(g.mdf_change * 100)}%</td>
       <td>${g.fatigue ? '<span class="pill warn">FLAG</span>' : '<span class="pill ok">—</span>'}</td>
@@ -244,7 +244,7 @@ function renderValidation() {
 // ---------------------------------------------------------------- live playback
 const canvas = $("#traces"), ctx = canvas.getContext("2d");
 const BUF = 1250; // 5 s @ 250 Hz
-let ws = null, bufs, labT, labP, rmsMax = 1e-9, agree = [0, 0];
+let ws = null, bufs, labT, labP, rmsMax = 1e-9, agree = [0, 0], gain = 3;
 function resetBuffers() {
   bufs = [...Array(8)].map(() => new Float32Array(BUF));
   labT = new Uint8Array(BUF); labP = new Uint8Array(BUF);
@@ -262,13 +262,17 @@ function draw() {
   ctx.fillStyle = "#060b11"; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = "rgba(90,169,255,.07)";
   for (let s = 0; s <= 5; s++) { const x = (s / 5) * W; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H - 40); ctx.stroke(); }
+  // shared auto-gain (keeps relative amplitude between electrodes visible)
+  let gmax = 0;
+  for (let c = 0; c < 8; c++) for (let i = 0; i < BUF; i += 3) gmax = Math.max(gmax, Math.abs(bufs[c][i]));
+  gain = Math.max(gain * 0.97, gmax, 3);
   for (let c = 0; c < 8; c++) {
     const mid = lane * c + lane / 2;
     ctx.fillStyle = "#7f95ab"; ctx.font = "10px IBM Plex Mono"; ctx.fillText("ch" + (c + 1), 4, mid - lane / 2 + 12);
     ctx.strokeStyle = `hsl(${168 + c * 9},65%,${58 - c * 2}%)`; ctx.lineWidth = 1; ctx.beginPath();
     const b = bufs[c];
     for (let i = 0; i < BUF; i++) {
-      const x = (i / BUF) * W, y = mid - Math.max(-1, Math.min(1, b[i] / 12)) * (lane / 2 - 2);
+      const x = (i / BUF) * W, y = mid - (b[i] / gain) * (lane / 2 - 2);
       i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
     }
     ctx.stroke();
@@ -336,17 +340,17 @@ function pose(g) {
 function ring(rms) {
   const s = $("#ring"); s.innerHTML = "";
   rmsMax = Math.max(rmsMax * 0.995, ...rms);
-  const c = 80, r0 = 34, r1 = 70;
+  const c = 80, r0 = 26, r1 = 66;
   for (let k = 0; k < 8; k++) {
     const a0 = ((k - 0.45) / 8) * 2 * Math.PI - Math.PI / 2, a1 = ((k + 0.45) / 8) * 2 * Math.PI - Math.PI / 2;
     const v = rms[k] / rmsMax, r = r0 + (r1 - r0) * v;
     const P = (rad, a) => `${c + rad * Math.cos(a)},${c + rad * Math.sin(a)}`;
     svg("path", { d: `M${P(r0, a0)} L${P(r, a0)} A${r} ${r} 0 0 1 ${P(r, a1)} L${P(r0, a1)} A${r0} ${r0} 0 0 0 ${P(r0, a0)}Z`, fill: `rgba(62,201,180,${0.2 + 0.8 * v})` }, s);
-    const [tx, ty] = P(r0 - 10, (a0 + a1) / 2).split(",");
+    svg("path", { d: `M${P(r0, a0)} L${P(r1, a0)} A${r1} ${r1} 0 0 1 ${P(r1, a1)} L${P(r0, a1)}Z`, fill: "none", stroke: "#1f3247" }, s);
+    const [tx, ty] = P(r1 + 8, (a0 + a1) / 2).split(",");
     svg("text", { x: tx, y: +ty + 3, "text-anchor": "middle", "font-size": 9 }, s).textContent = k + 1;
   }
-  svg("circle", { cx: c, cy: c, r: r0 - 18, fill: "#142233", stroke: "#1f3247" }, s);
-  svg("text", { x: c, y: c + 3, "text-anchor": "middle", "font-size": 8 }, s).textContent = "forearm";
+  svg("circle", { cx: c, cy: c, r: r0 - 4, fill: "#142233", stroke: "#1f3247" }, s);
 }
 ring(new Array(8).fill(0));
 pose(1);

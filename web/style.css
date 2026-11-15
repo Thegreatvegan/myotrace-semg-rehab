@@ -55,7 +55,7 @@ svg text{fill:var(--muted);font-family:var(--mono);font-size:10px}
 .cm{width:100%;max-width:520px;display:block;margin:auto}.cm.light{background:#fff;border-radius:6px}
 .radars{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .radars figure{margin:0;text-align:center}.radars figcaption{font-size:11px;color:var(--muted)}
-.timeline{display:flex;gap:3px;align-items:flex-end;height:110px;overflow-x:auto}
+.timeline{display:flex;gap:3px;align-items:flex-end;height:130px;padding-bottom:20px}
 .tl{flex:1;min-width:18px;border-radius:3px 3px 0 0;position:relative;cursor:default}
 .tl span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font:9px var(--mono);color:var(--muted)}
 .livebar{display:flex;gap:16px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
@@ -78,7 +78,7 @@ svg text{fill:var(--muted);font-family:var(--mono);font-size:10px}
 .pb .bar i{display:block;height:100%;background:var(--accent2);transition:width .1s}
 .pb.top .bar i{background:var(--accent)}
 .pb .n{font-family:var(--mono);text-align:right;color:var(--muted)}
-#ring{width:150px}
+#ring{width:190px}
 .research p{color:#b7c7d6}
 .cite{border-left:3px solid var(--accent);padding:4px 0 4px 14px;margin-bottom:20px}
 .ctitle{font-weight:600;font-size:15px;margin-bottom:2px}
