@@ -32,8 +32,6 @@ select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset
 .recbar div{padding:7px 16px 7px 0;margin-right:16px;border-right:1px solid var(--line2);color:var(--muted)}
 .recbar div:last-child{border-right:none}
 .recbar b{color:var(--text);font-weight:500;margin-left:4px}
-.ruo{font-size:12px;color:var(--muted);background:var(--panel2);border-bottom:1px solid var(--line);padding:6px 28px}
-.ruo b{color:var(--text)}
 
 /* ---------- tabs ---------- */
 nav{display:flex;gap:0;padding:0 28px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto}
@@ -167,7 +165,7 @@ footer{text-align:center;padding:20px;font-size:12px;color:var(--faint)}
   .summary,.kpis,.acc4{grid-template-columns:1fr 1fr}
   .sum,.kpi,.acc4>div{border-bottom:1px solid var(--line2)}
   .radars{grid-template-columns:repeat(2,1fr)}
-  main,header,nav,.ruo,.recbar{padding-left:16px;padding-right:16px}
+  main,header,nav,.recbar{padding-left:16px;padding-right:16px}
   .sub{display:none}
 }
 @media (max-width:560px){.summary,.acc4{grid-template-columns:1fr}.sum{border-right:none}}
