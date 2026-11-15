@@ -32,7 +32,35 @@ MDF_DROP = 0.08   # >=8 % median-frequency downshift
 def load_norms():
     with open(os.path.join(MODELS, "norms.json")) as f:
         n = json.load(f)
-    return {k: {int(c): v for c, v in d.items()} for k, d in n.items()}
+    by_class = ("control_score", "synergy_template", "synergy_sd", "mdc")
+    return {k: ({int(c): v for c, v in d.items()} if k in by_class else d) for k, d in n.items()}
+
+
+def _boot_ci(v, n=500, seed=0):
+    """95 % bootstrap CI of the mean over windows."""
+    v = np.asarray(v, float)
+    if len(v) < 2:
+        return [float(v.mean()), float(v.mean())]
+    b = np.random.default_rng(seed).choice(v, (n, len(v))).mean(1)
+    return [float(np.percentile(b, 2.5)), float(np.percentile(b, 97.5))]
+
+
+def physiology(df, w, norms) -> list:
+    """Patient physiological markers with reference mean/SD and z-scores."""
+    from .clinical import MARKERS, session_metrics
+    if "electrode_groups" not in norms or "physiology" not in norms:
+        return []
+    m = session_metrics(df, w, norms["electrode_groups"])
+    out = []
+    for key, label, unit, worse, meaning in MARKERS:
+        ref = norms["physiology"].get(key)
+        if ref is None or m.get(key) is None:
+            continue
+        z = (m[key] - ref["mean"]) / max(ref["sd"], 1e-9)
+        bad = z > 1.5 if worse == "higher" else z < -1.5
+        out.append(dict(key=key, label=label, unit=unit, value=float(m[key]), ref_mean=ref["mean"], ref_sd=ref["sd"],
+                        n_ref=ref["n"], z=float(z), worse=worse, meaning=meaning, abnormal=bool(bad)))
+    return out
 
 
 def _cm_png(cm) -> str:
@@ -58,7 +86,7 @@ def _cm_png(cm) -> str:
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def analyze(df, model, norms, w=None, proba=None) -> dict:
+def analyze(df, model, norms, w=None, proba=None, with_physiology=True) -> dict:
     """Full session analysis. `w` / `proba` can be passed in when the caller already computed them
     (the staged /ws/analyze pipeline does this so each stage runs exactly once)."""
     if w is None:
@@ -85,6 +113,8 @@ def analyze(df, model, norms, w=None, proba=None) -> dict:
             t_start=float(w["t"][m].min() / 1000), t_end=float((w["t"][m].max() + 200) / 1000),
             n_windows=int(m.sum()),
             control_score=float(intended_p[m].mean()),
+            ci95=_boot_ci(intended_p[m]),
+            window_scores=[round(float(v), 1) for v in intended_p[m]],
             decoded=int(cls[mean_p.argmax()]),
             window_accuracy=float((pred[m] == c).mean()),
             rms=float(pattern.mean() * 1e6),  # microvolt-scale units (raw x1e6)
@@ -115,11 +145,11 @@ def analyze(df, model, norms, w=None, proba=None) -> dict:
             reasons.append(f"RMS amplitude fell {-rms_chg * 100:.0f}% across attempts")
         if mdf_chg <= -MDF_DROP:
             reasons.append(f"median frequency shifted down {-mdf_chg * 100:.0f}%")
-        boot = np.random.default_rng(0).choice(sc, (500, len(sc))).mean(1)
         gestures.append(dict(
             gesture=c, name=GESTURES[c], n_attempts=len(A),
             control_score=score,
-            ci95=[float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))],
+            ci95=_boot_ci(sc),
+            n_windows=int(len(sc)),
             attempt_scores=[a["control_score"] for a in A],
             norm_mean=ref["mean"], norm_sd=ref["sd"], z=float(z), percentile=pct,
             synergy=float(np.mean([a["synergy"] for a in A])),
@@ -149,7 +179,7 @@ def analyze(df, model, norms, w=None, proba=None) -> dict:
         if off[i, j] / rows[i, 0] >= 0.1:
             subs.append(dict(instructed=GESTURES[CLASSES[i]], decoded=GESTURES[CLASSES[j]], rate=float(off[i, j] / rows[i, 0])))
 
-    return dict(
+    report = dict(
         mode="scored",
         duration_s=float((df["time"].iloc[-1] - df["time"].iloc[0]) / 1000),
         n_windows=int(len(y)),
@@ -158,10 +188,24 @@ def analyze(df, model, norms, w=None, proba=None) -> dict:
         gestures=gestures,
         attempts=attempts,
         confusion_matrix=cm.tolist(),
-        confusion_png=_cm_png(cm),
         substitutions=subs,
         flags=flags,
+        physiology=[],
     )
+    if with_physiology:
+        add_physiology(report, df, w, norms)
+    return report
+
+
+def add_physiology(report, df, w, norms):
+    """Compute the physiological markers and append flags for those outside the reference range."""
+    phys = physiology(df, w, norms)
+    report["physiology"] = phys
+    for p in phys:
+        if p["abnormal"]:
+            report["flags"].append(f"{p['label']}: {p['value']:.2f} vs. reference {p['ref_mean']:.2f} ± {p['ref_sd']:.2f} "
+                                   f"(z = {p['z']:+.1f}). {p['meaning']}.")
+    return report
 
 
 def decode_only(df, model) -> dict:
@@ -175,8 +219,10 @@ def decode_only(df, model) -> dict:
                 flags=["No 'class' labels in this file: control scores need the instructed gesture, so only decoding is shown."])
 
 
-def compare_sessions(r1: dict, r2: dict, df1, df2, model) -> dict:
-    """Session 1 vs session 2: per-gesture change, Mann-Whitney U and Cliff's delta."""
+def compare_sessions(r1: dict, r2: dict, df1, df2, model, norms=None) -> dict:
+    """Session 1 vs session 2: per-gesture change with 95 % CIs, Mann-Whitney U, Cliff's delta, and the
+    minimal detectable change (MDC95) from the reference cohort's test-retest data. A change is called
+    real only if |delta| > MDC95 and p < 0.05."""
     out = []
     w1, w2 = window_features(df1), window_features(df2)
     p1, p2 = model.predict_proba(w1["X"]), model.predict_proba(w2["X"])
@@ -189,6 +235,13 @@ def compare_sessions(r1: dict, r2: dict, df1, df2, model) -> dict:
         u, p = stats.mannwhitneyu(b, a, alternative="two-sided")
         cliff = 2 * u / (len(a) * len(b)) - 1
         mag = "negligible" if abs(cliff) < 0.147 else "small" if abs(cliff) < 0.33 else "medium" if abs(cliff) < 0.474 else "large"
+        delta = float(b.mean() - a.mean())
+        mdc = (norms or {}).get("mdc", {}).get(c, {}).get("mdc95")
+        real = bool(mdc is not None and abs(delta) > mdc and p < 0.05)
         out.append(dict(gesture=c, name=GESTURES[c], s1=float(a.mean()), s2=float(b.mean()),
-                        delta=float(b.mean() - a.mean()), p=float(p), cliffs_delta=float(cliff), magnitude=mag))
-    return dict(gestures=out, overall_s1=r1.get("overall_score"), overall_s2=r2.get("overall_score"))
+                        s1_ci=_boot_ci(a), s2_ci=_boot_ci(b, seed=1), n1=int(len(a)), n2=int(len(b)),
+                        delta=delta, p=float(p), cliffs_delta=float(cliff), magnitude=mag,
+                        mdc95=mdc, real_change=real))
+    return dict(gestures=out, overall_s1=r1.get("overall_score"), overall_s2=r2.get("overall_score"),
+                n_real=sum(g["real_change"] for g in out), n_moves=len(out),
+                mdc_n=next(iter((norms or {}).get("mdc", {}).values()), {}).get("n"))

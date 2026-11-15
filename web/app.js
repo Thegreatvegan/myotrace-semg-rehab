@@ -159,11 +159,12 @@ function renderReport(r) {
   $("#subs").innerHTML = r.substitutions.length
     ? r.substitutions.map((s) => `<div>${s.instructed}: decoded as <b>${s.decoded}</b> in ${pct(s.rate, 0)} of windows</div>`).join("")
     : "No systematic substitutions (≥ 10 %).";
-  $("#cmimg").src = r.confusion_png;
   renderGestureTable(r);
-  renderScoreChart(r);
-  renderRadars(r);
-  renderTimeline(r);
+  figAttempts("#fig-attempts", r, META.norms, 1);
+  figPhysiology("#fig-physio", r.physiology, 2);
+  figScoreVsRef("#fig-scoreref", r, 3);
+  figRadars("#fig-radars", r, META.templates, META.synergy_sd, 4);
+  figConfusion("#fig-cm", r.confusion_matrix, 5, "Decoding confusion matrix, this session");
 }
 function renderSummary(r, ref) {
   const moves = r.gestures.filter((g) => g.gesture !== 1);
@@ -190,8 +191,7 @@ function renderDecodeOnly(r) {
   $("#kpis").innerHTML = kpi("Windows decoded", r.n_windows, "unlabelled upload") + kpi("Mean confidence", fmt(r.mean_confidence, 0) + "%", "max class probability");
   $("#flags").innerHTML = r.flags.map((f) => `<li>${f}</li>`).join("");
   $("#subs").innerHTML = Object.entries(r.decoded_counts).map(([k, v]) => `<div>${k}: ${v} windows</div>`).join("");
-  ["#gtable", "#scorechart", "#radars", "#timeline"].forEach((s) => ($(s).innerHTML = ""));
-  $("#cmimg").removeAttribute("src");
+  ["#gtable", "#fig-attempts", "#fig-physio", "#fig-scoreref", "#fig-radars", "#fig-cm"].forEach((s) => ($(s).innerHTML = ""));
 }
 function renderGestureTable(r) {
   const rows = r.gestures.map((g) => {
@@ -211,85 +211,25 @@ function renderGestureTable(r) {
   });
   $("#gtable").innerHTML = `<tr><th>Gesture</th><th>Control score [95% CI]</th><th>Per attempt</th><th>Reference μ ± σ</th><th>z</th><th>Pctl</th><th>Synergy</th><th>ΔRMS</th><th>ΔMDF</th><th>Fatigue</th><th>Decoded as</th></tr>` + rows.join("");
 }
-function renderScoreChart(r) {
-  const s = $("#scorechart"); s.innerHTML = "";
-  const L = 36, T = 10, W = 470, H = 200, n = r.gestures.length, bw = W / n;
-  const y = (v) => T + H - (v / 100) * H;
-  [0, 25, 50, 75, 100].forEach((v) => {
-    svg("line", { x1: L, x2: L + W, y1: y(v), y2: y(v), stroke: GRID }, s);
-    svg("text", { x: L - 6, y: y(v) + 3, "text-anchor": "end" }, s).textContent = v;
-  });
-  r.gestures.forEach((g, i) => {
-    const cx = L + bw * i + bw / 2;
-    svg("rect", { x: cx - bw * 0.36, width: bw * 0.72, y: y(Math.min(100, g.norm_mean + g.norm_sd)), height: Math.max(0, y(Math.max(0, g.norm_mean - g.norm_sd)) - y(Math.min(100, g.norm_mean + g.norm_sd))), fill: "rgba(95,107,122,.10)", stroke: "#8a94a1", "stroke-dasharray": "3 2" }, s);
-    svg("line", { x1: cx - bw * 0.36, x2: cx + bw * 0.36, y1: y(g.norm_mean), y2: y(g.norm_mean), stroke: MUTED, "stroke-width": 1.5 }, s);
-    svg("rect", { x: cx - bw * 0.14, width: bw * 0.28, y: y(g.control_score), height: H + T - y(g.control_score), fill: g.z < -1 ? WARN : ACC }, s);
-    svg("line", { x1: cx, x2: cx, y1: y(g.ci95[0]), y2: y(g.ci95[1]), stroke: INK, "stroke-width": 1.5 }, s);
-    [g.ci95[0], g.ci95[1]].forEach((v) => svg("line", { x1: cx - 4, x2: cx + 4, y1: y(v), y2: y(v), stroke: INK }, s));
-    svg("text", { x: cx, y: T + H + 16, "text-anchor": "middle" }, s).textContent = SHORT[g.gesture];
-    svg("text", { x: cx, y: T + H + 30, "text-anchor": "middle", fill: g.z < -1 ? WARN : MUTED }, s).textContent = "z " + sgn(g.z, 1);
-  });
-}
-function radar(values, template, size = 120) {
-  const s = document.createElementNS(NS, "svg");
-  s.setAttribute("viewBox", `0 0 ${size} ${size}`);
-  const c = size / 2, R = size / 2 - 14;
-  const pt = (v, k) => [c + R * v * Math.sin((k / 8) * 2 * Math.PI), c - R * v * Math.cos((k / 8) * 2 * Math.PI)];
-  [0.5, 1].forEach((f) => svg("polygon", { points: [...Array(8).keys()].map((k) => pt(f, k).join(",")).join(" "), fill: "none", stroke: GRID }, s));
-  for (let k = 0; k < 8; k++) {
-    const [x, y] = pt(1.13, k);
-    svg("text", { x, y: y + 3, "text-anchor": "middle", "font-size": 8 }, s).textContent = k + 1;
-  }
-  const norm = (a) => { const m = Math.max(...a); return a.map((v) => v / (m || 1)); };
-  svg("polygon", { points: norm(template).map((v, k) => pt(v, k).join(",")).join(" "), fill: "none", stroke: MUTED, "stroke-dasharray": "3 2" }, s);
-  svg("polygon", { points: norm(values).map((v, k) => pt(v, k).join(",")).join(" "), fill: "rgba(31,78,121,.14)", stroke: ACC, "stroke-width": 1.5 }, s);
-  return s;
-}
-function renderRadars(r) {
-  const box = $("#radars"); box.innerHTML = "";
-  r.gestures.forEach((g) => {
-    const A = r.attempts.filter((a) => a.gesture === g.gesture);
-    const mean = [...Array(8).keys()].map((k) => A.reduce((s, a) => s + a.channel_rms[k], 0) / A.length);
-    const fig = document.createElement("figure");
-    fig.appendChild(radar(mean, META_TEMPLATES[g.gesture] || mean));
-    fig.insertAdjacentHTML("beforeend", `<figcaption>${g.name} · sim ${fmt(g.synergy, 2)}</figcaption>`);
-    box.appendChild(fig);
-  });
-}
-function renderTimeline(r) {
-  $("#timeline").innerHTML = r.attempts.map((a) =>
-    `<div class="tl" title="${SHORT[a.gesture]} attempt ${a.index} · t=${fmt(a.t_start)}–${fmt(a.t_end)} s · score ${fmt(a.control_score, 0)} · RMS ${fmt(a.rms, 1)} · MDF ${fmt(a.mdf, 0)} Hz"
-      style="height:${Math.max(4, a.control_score)}%;background:${GCOL[a.gesture]}"><span>${SHORT[a.gesture]}</span></div>`).join("");
-}
 
 // ---------------------------------------------------------------- progress
 let progLoaded = null;
 async function loadProgress() {
   if (progLoaded === PID) return;
-  const s = $("#progchart"); s.innerHTML = ""; $("#progtable").innerHTML = "<tr><td>Loading…</td></tr>";
+  $("#fig-dumbbell").innerHTML = ""; $("#progsum").textContent = ""; $("#progtable").innerHTML = "<tr><td>Loading…</td></tr>";
   let p;
   try { p = await api(`/api/progress/${PID}`); }
   catch (e) { $("#progtable").innerHTML = `<tr><td>${e.message}</td></tr>`; return; }
   progLoaded = PID;
-  const L = 36, T = 14, W = 660, H = 210, n = p.gestures.length, bw = W / n;
-  const y = (v) => T + H - (v / 100) * H;
-  [0, 25, 50, 75, 100].forEach((v) => {
-    svg("line", { x1: L, x2: L + W, y1: y(v), y2: y(v), stroke: GRID }, s);
-    svg("text", { x: L - 6, y: y(v) + 3, "text-anchor": "end" }, s).textContent = v;
-  });
-  p.gestures.forEach((g, i) => {
-    const x0 = L + bw * i + bw * 0.2;
-    svg("rect", { x: x0, width: bw * 0.28, y: y(g.s1), height: T + H - y(g.s1), fill: "#a9b4c2" }, s);
-    svg("rect", { x: x0 + bw * 0.31, width: bw * 0.28, y: y(g.s2), height: T + H - y(g.s2), fill: ACC }, s);
-    svg("text", { x: x0 + bw * 0.3, y: T + H + 16, "text-anchor": "middle" }, s).textContent = g.name;
-    svg("text", { x: x0 + bw * 0.3, y: Math.min(y(g.s1), y(g.s2)) - 5, "text-anchor": "middle", fill: g.delta >= 0 ? ACC : BAD }, s).textContent = sgn(g.delta, 1);
-  });
-  $("#progtable").innerHTML = `<tr><th>Gesture</th><th>Session 1</th><th>Session 2</th><th>Δ score</th><th>Cliff's δ</th><th>Effect</th><th>p (MWU)</th></tr>` +
-    p.gestures.map((g) => `<tr><td>${g.name}</td><td>${fmt(g.s1)}</td><td>${fmt(g.s2)}</td>
-      <td style="color:${g.delta >= 0 ? "var(--good)" : "var(--bad)"}">${sgn(g.delta, 1)}</td><td>${sgn(g.cliffs_delta, 2)}</td>
-      <td><span class="pill ${g.magnitude === "negligible" ? "ok" : g.delta >= 0 ? "ok" : "bad"}">${g.magnitude}</span></td>
-      <td>${g.p < 0.001 ? "&lt;0.001" : fmt(g.p, 3)}</td></tr>`).join("") +
-    `<tr><td><b>Motor Control Index</b></td><td>${fmt(p.overall_s1)}</td><td>${fmt(p.overall_s2)}</td><td><b>${sgn(p.overall_s2 - p.overall_s1, 1)}</b></td><td></td><td></td><td></td></tr>`;
+  $("#progsum").innerHTML = `<b>${p.n_real} of ${p.n_moves} movements</b> changed beyond measurement noise (|Δ| > MDC95 and p < 0.05).`;
+  figDumbbell("#fig-dumbbell", p, 6);
+  $("#progtable").innerHTML = `<tr><th>Gesture</th><th>Session 1 [95% CI]</th><th>Session 2 [95% CI]</th><th>Δ score</th><th>MDC95</th><th>Cliff's δ</th><th>Effect</th><th>p (MWU)</th><th>Verdict</th></tr>` +
+    p.gestures.map((g) => `<tr><td>${g.name}</td><td>${fmt(g.s1)} <span class="muted">[${fmt(g.s1_ci[0], 0)}–${fmt(g.s1_ci[1], 0)}]</span></td>
+      <td>${fmt(g.s2)} <span class="muted">[${fmt(g.s2_ci[0], 0)}–${fmt(g.s2_ci[1], 0)}]</span></td>
+      <td>${sgn(g.delta, 1)}</td><td>±${fmt(g.mdc95, 1)}</td><td>${sgn(g.cliffs_delta, 2)}</td><td>${g.magnitude}</td>
+      <td>${g.p < 0.001 ? "&lt;0.001" : fmt(g.p, 3)}</td>
+      <td>${g.real_change ? `<span class="pill ${g.delta > 0 ? "ok" : "bad"}">real change</span>` : '<span class="muted">within measurement noise</span>'}</td></tr>`).join("") +
+    `<tr><td><b>Motor Control Index</b></td><td>${fmt(p.overall_s1)}</td><td>${fmt(p.overall_s2)}</td><td><b>${sgn(p.overall_s2 - p.overall_s1, 1)}</b></td><td></td><td></td><td></td><td></td><td></td></tr>`;
 }
 
 // ---------------------------------------------------------------- validation
@@ -324,18 +264,10 @@ function renderValidation() {
   $("#valcards").innerHTML =
     card("Random 80/20 window split", META.random_split, "Same subjects in train and test, and overlapping windows can sit on both sides of the split. This estimates within-person performance.") +
     card("6 subjects never seen in training", META.subject_heldout, `Trained on 30 subjects, tested on S${META.heldout_subjects.join(", S")}. Generalisation gap: <b>${fmt(META.generalization_gap * 100)} points</b>.`);
-  // reliability diagram
-  const s = $("#reliab"), L = 40, T = 10, S = 240;
-  const X = (v) => L + v * S, Y = (v) => T + S - v * S;
-  svg("rect", { x: L, y: T, width: S, height: S, fill: "none", stroke: GRID }, s);
-  svg("line", { x1: X(0), y1: Y(0), x2: X(1), y2: Y(1), stroke: MUTED, "stroke-dasharray": "4 3" }, s);
-  [0, 0.5, 1].forEach((v) => { svg("text", { x: X(v), y: T + S + 14, "text-anchor": "middle" }, s).textContent = v; svg("text", { x: L - 6, y: Y(v) + 3, "text-anchor": "end" }, s).textContent = v; });
-  svg("text", { x: L + S / 2, y: T + S + 30, "text-anchor": "middle" }, s).textContent = "predicted confidence";
-  svg("text", { x: 10, y: T + S / 2, transform: `rotate(-90 10 ${T + S / 2})`, "text-anchor": "middle" }, s).textContent = "observed accuracy";
-  const curve = META.subject_heldout.reliability;
-  svg("polyline", { points: curve.map((c) => `${X(c[0])},${Y(c[1])}`).join(" "), fill: "none", stroke: ACC, "stroke-width": 2 }, s);
-  curve.forEach((c) => svg("circle", { cx: X(c[0]), cy: Y(c[1]), r: 2 + Math.sqrt(c[2]) / 6, fill: ACC, opacity: 0.7 }, s));
-  $("#ecenote").textContent = `Expected calibration error on unseen subjects: ${fmt(META.subject_heldout.ece, 3)}. A low ECE means the decoder's probabilities can be read as decodability, which is what justifies the 0–100 control score.`;
+  figConfusion("#fig-cm-split", META.random_split.confusion_matrix, 7, "Confusion matrix, random 80/20 window split", "Same subjects in train and test.");
+  figConfusion("#fig-cm-heldout", META.subject_heldout.confusion_matrix, 8, "Confusion matrix, 6 held-out subjects", "Subjects never seen in training.");
+  figReliability("#fig-reliab", META.subject_heldout, 9);
+  figPerSubject("#fig-persub", META.subject_heldout.per_subject_accuracy, 10);
   // feature importance heatmap
   const fi = META.feature_importance, mx = Math.max(...Object.values(fi));
   let h = `<div class="fimp"><div></div>${[...Array(8).keys()].map((k) => `<div>ch${k + 1}</div>`).join("")}`;
@@ -344,8 +276,7 @@ function renderValidation() {
     for (let k = 1; k <= 8; k++) { const v = fi[`${f}_ch${k}`]; h += `<div title="${f} ch${k}: ${v.toFixed(4)}" style="background:rgba(31,78,121,${(0.08 + 0.92 * v / mx).toFixed(2)});color:${v / mx > 0.55 ? "#fff" : "inherit"}">${(v * 100).toFixed(1)}</div>`; }
   });
   $("#fimp").innerHTML = h + "</div>";
-  $("#persub").innerHTML = Object.entries(META.subject_heldout.per_subject_accuracy).map(([k, v]) =>
-    `<div class="pb"><span>Subject S${String(k).padStart(2, "0")}</span><div class="bar"><i style="width:${v * 100}%;background:${v < 0.6 ? "var(--bad)" : "var(--accent)"}"></i></div><span class="n">${pct(v, 0)}</span></div>`).join("");
+  $("#fimpcap").innerHTML = `<b>Fig. 11 |</b> <b>Feature importance of the held-out-subject decoder.</b> Mean decrease in Gini impurity (%) for each feature (rows) and armband electrode (columns); darker = more important. RMS = root mean square, WL = waveform length, ZCR = zero-crossing rate. n = 100 trees.`;
 }
 
 // ---------------------------------------------------------------- live playback

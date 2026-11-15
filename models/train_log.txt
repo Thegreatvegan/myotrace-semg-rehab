@@ -1,5 +1,5 @@
 ﻿Loading 36 subjects and extracting features (200 ms windows, 50% overlap)...
-13818 windows x 24 features in 15.7s; class counts: {1: 2309, 2: 2229, 3: 2305, 4: 2317, 5: 2318, 6: 2340}
+13818 windows x 24 features in 22.0s; class counts: {1: 2309, 2: 2229, 3: 2305, 4: 2317, 5: 2318, 6: 2340}
 
 === random_80_20 ===
 windows: 2764
@@ -30,12 +30,21 @@ confusion matrix (rows=true, cols=pred): ['Rest', 'Fist', 'Wrist flexion', 'Wris
  [  0  44 100   6  18 202]]
 
 Building normative reference (5-fold GroupKFold over training subjects)...
-  Rest              normative control score  92.3 +/- 17.0
-  Fist              normative control score  74.3 +/- 18.9
-  Wrist flexion     normative control score  64.4 +/- 21.1
-  Wrist extension   normative control score  73.2 +/- 18.0
-  Radial deviation  normative control score  68.0 +/- 20.2
-  Ulnar deviation   normative control score  63.6 +/- 22.4
+  Rest              normative control score  92.3 +/- 17.0   MDC95 18.8 pts (n=30)
+  Fist              normative control score  74.3 +/- 18.9   MDC95 20.9 pts (n=30)
+  Wrist flexion     normative control score  64.4 +/- 21.1   MDC95 21.6 pts (n=30)
+  Wrist extension   normative control score  73.2 +/- 18.0   MDC95 28.2 pts (n=30)
+  Radial deviation  normative control score  68.0 +/- 20.2   MDC95 32.7 pts (n=30)
+  Ulnar deviation   normative control score  63.6 +/- 22.4   MDC95 38.3 pts (n=30)
+
+Physiological markers for the reference cohort...
+  cci_flexion       0.381 +/- 0.191  (n=30)
+  cci_extension     0.464 +/- 0.202  (n=30)
+  n_synergies       3.600 +/- 0.443  (n=30)
+  onset_ms        390.818 +/- 153.145  (n=30)
+  relax_ms        816.756 +/- 159.977  (n=30)
+  consistency       0.980 +/- 0.008  (n=30)
+  isolation         0.183 +/- 0.059  (n=30)
 
 Per-patient calibration experiment (2nd attempts of held-out subjects; 1st attempts = calibration)...
 baseline               acc 0.7446   +finetune acc 0.8903
@@ -44,4 +53,4 @@ rest_logz              acc 0.5525   +finetune acc 0.8439
 
 Held-out (unseen) subjects: [3, 15, 16, 22, 25, 31]
 Generalization gap (random split - unseen subjects): 18.3 pts
-Saved models + metrics to C:\Users\shrin\OneDrive\Documents\Vedant\multichannel_sachacks\models in 52.4s
+Saved models + metrics to C:\Users\shrin\OneDrive\Documents\Vedant\multichannel_sachacks\models in 72.2s

@@ -160,15 +160,58 @@ def main():
         oof[b] = m.predict_proba(X[tr_idx[b]])
     ytr_, gtr_ = y[tr_idx], g[tr_idx]
     intended = oof[np.arange(len(ytr_)), np.searchsorted(CLASSES, ytr_)] * 100
-    norms = {"control_score": {}, "synergy_template": {}}
+    str_ = df["series"].to_numpy()[tr_idx]
+    norms = {"control_score": {}, "synergy_template": {}, "synergy_sd": {}, "mdc": {}}
     rms = X[:, :8]
     unit = rms / np.linalg.norm(rms, axis=1, keepdims=True).clip(min=1e-12)
+    utr = unit[tr_idx]
     for c in CLASSES:
-        per_sub = [float(intended[(ytr_ == c) & (gtr_ == s)].mean()) for s in np.unique(gtr_)]
+        subs = np.unique(gtr_)
+        per_sub = [float(intended[(ytr_ == c) & (gtr_ == s)].mean()) for s in subs]
         norms["control_score"][c] = dict(mean=float(np.mean(per_sub)), sd=float(np.std(per_sub, ddof=1)), values=per_sub)
-        tmpl = unit[tr_idx][ytr_ == c].mean(0)
+        tmpl = utr[ytr_ == c].mean(0)
         norms["synergy_template"][c] = (tmpl / np.linalg.norm(tmpl)).tolist()
-        print(f"  {GESTURES[c]:<17} normative control score {np.mean(per_sub):5.1f} +/- {np.std(per_sub, ddof=1):4.1f}")
+        # between-subject spread of the activation pattern (for the radar +/-1 SD ring)
+        pats = np.array([utr[(ytr_ == c) & (gtr_ == s)].mean(0) for s in subs])
+        pats /= np.linalg.norm(pats, axis=1, keepdims=True)
+        norms["synergy_sd"][c] = pats.std(0, ddof=1).tolist()
+        # test-retest (series 1 vs 2) -> minimal detectable change, MDC95 = 1.96*sqrt(2)*SEM, SEM = SD_diff/sqrt(2)
+        diffs = []
+        for s in subs:
+            a = intended[(ytr_ == c) & (gtr_ == s) & (str_ == 1)]
+            b = intended[(ytr_ == c) & (gtr_ == s) & (str_ == 2)]
+            if len(a) and len(b):
+                diffs.append(b.mean() - a.mean())
+        sd_diff = float(np.std(diffs, ddof=1))
+        sem = sd_diff / np.sqrt(2)
+        norms["mdc"][c] = dict(mdc95=float(1.96 * np.sqrt(2) * sem), sem=float(sem), sd_diff=sd_diff, n=len(diffs),
+                               mean_diff=float(np.mean(diffs)))
+        print(f"  {GESTURES[c]:<17} normative control score {np.mean(per_sub):5.1f} +/- {np.std(per_sub, ddof=1):4.1f}"
+              f"   MDC95 {norms['mdc'][c]['mdc95']:4.1f} pts (n={len(diffs)})")
+
+    # physiological markers for the reference cohort (same code path as for patients)
+    print("\nPhysiological markers for the reference cohort...")
+    from emg.clinical import MARKERS, electrode_groups, session_metrics
+    from emg.core import read_recording, subject_files, window_features
+    groups = electrode_groups({c: norms["synergy_template"][c] for c in CLASSES})
+    norms["electrode_groups"] = groups
+    vals = {k: [] for k, *_ in MARKERS}
+    for s in subjects:
+        if s in heldout:
+            continue
+        per = {k: [] for k in vals}
+        for fpath in subject_files(s):
+            d = read_recording(fpath)
+            m = session_metrics(d, window_features(d), groups)
+            for k in per:
+                if m.get(k) is not None:
+                    per[k].append(m[k])
+        for k in per:
+            if per[k]:
+                vals[k].append(float(np.mean(per[k])))
+    norms["physiology"] = {k: dict(mean=float(np.mean(v)), sd=float(np.std(v, ddof=1)), n=len(v)) for k, v in vals.items() if len(v) > 2}
+    for k, d in norms["physiology"].items():
+        print(f"  {k:<14} {d['mean']:8.3f} +/- {d['sd']:.3f}  (n={d['n']})")
     with open(os.path.join(OUT, "norms.json"), "w") as f:
         json.dump(norms, f)
 

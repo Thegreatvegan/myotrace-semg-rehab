@@ -6,7 +6,7 @@
 <title>MyoTrace · sEMG Rehabilitation Analytics</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css?v=4">
+<link rel="stylesheet" href="/static/style.css?v=5">
 </head>
 <body>
 <header>
@@ -48,17 +48,12 @@
   </div>
   <div id="reportbody">
   <div class="summary" id="summary"></div>
-  <div class="grid2">
-    <div class="card">
-      <h2>Findings</h2>
-      <ul id="flags" class="flags"></ul>
-    </div>
-    <div class="card">
-      <h2><span class="fig">Fig. 1</span> Control score per attempt, in recording order</h2>
-      <div id="timeline" class="timeline"></div>
-      <p class="note">Bar height is the control score (0–100) for each attempt; colour identifies the instructed movement.</p>
-    </div>
+  <div class="card">
+    <h2>Findings</h2>
+    <ul id="flags" class="flags"></ul>
   </div>
+  <div class="card"><div id="fig-attempts"></div></div>
+  <div class="card"><h2>Motor-control physiology</h2><div id="fig-physio"></div></div>
   <details class="detail">
   <summary>Clinical detail <span>· reference z-scores, per-movement table, muscle-activation patterns, confusion matrix</span></summary>
   <div class="kpis" id="kpis"></div>
@@ -67,27 +62,15 @@
       <h2>Gesture substitution patterns</h2>
       <div id="subs" class="muted"></div>
     </div>
-    <div class="card">
-      <h2><span class="fig">Fig. 2</span> Control score versus reference cohort</h2>
-      <div class="legend"><span class="sw patient"></span>Patient (95% CI) <span class="sw band"></span>Reference mean ± 1 SD (n = 30, out-of-fold)</div>
-      <svg id="scorechart" viewBox="0 0 520 250"></svg>
-    </div>
+    <div class="card"><div id="fig-scoreref"></div></div>
   </div>
   <div class="card">
-    <h2><span class="fig">Table 1</span> Per-movement motor-control profile</h2>
     <div class="tablewrap"><table id="gtable"></table></div>
-    <p class="note">Control score = mean Random-Forest probability of the instructed gesture across that gesture's 200 ms windows (0–100). z / percentile are relative to out-of-fold scores of the 30-subject reference cohort. Synergy = cosine similarity of the 8-channel RMS activation vector to the cohort template (1.00 = identical spatial recruitment). ΔRMS / ΔMDF compare the last attempt with the first: amplitude loss and median-frequency downshift are markers of neuromuscular fatigue.</p>
+    <p class="tcap"><b>Table 1 |</b> <b>Per-movement motor-control profile.</b> Control score = mean Random-Forest probability of the instructed gesture across that gesture's 200 ms windows (0–100), with 95% bootstrap CI. z and percentile are relative to out-of-fold scores of n = 30 reference subjects. Synergy = cosine similarity of the 8-channel RMS vector to the cohort template. ΔRMS and ΔMDF compare the last attempt with the first; amplitude loss and median-frequency downshift are markers of neuromuscular fatigue.</p>
   </div>
   <div class="grid2">
-    <div class="card">
-      <h2><span class="fig">Fig. 3</span> Spatial muscle-activation patterns</h2>
-      <div class="legend"><span class="sw patient"></span>Patient <span class="sw tmpl"></span>Cohort template · 8 electrodes around the forearm</div>
-      <div id="radars" class="radars"></div>
-    </div>
-    <div class="card">
-      <h2><span class="fig">Fig. 4</span> Decoding confusion matrix, this session</h2>
-      <img id="cmimg" class="cm" alt="confusion matrix">
-    </div>
+    <div class="card"><div id="fig-radars"></div></div>
+    <div class="card"><div id="fig-cm"></div></div>
   </div>
   </details>
   <details class="detail" id="logdetails">
@@ -149,14 +132,12 @@
 <section id="progress" class="tab">
   <div class="card">
     <div class="callout"><b>Method demo:</b> both sessions recorded from a healthy subject on the same visit, not real recovery data.</div>
-    <h2><span class="fig">Fig. 5</span> Control score by movement, session 1 versus session 2</h2>
-    <div class="legend"><span class="sw s1"></span>Session 1 <span class="sw s2"></span>Session 2</div>
-    <svg id="progchart" viewBox="0 0 720 280"></svg>
+    <p class="progsum" id="progsum"></p>
+    <div id="fig-dumbbell"></div>
   </div>
   <div class="card">
-    <h2><span class="fig">Table 2</span> Session comparison</h2>
     <div class="tablewrap"><table id="progtable"></table></div>
-    <p class="note">Two-sided Mann–Whitney U on window-level intended-class probabilities; effect size is Cliff's δ (|δ| &lt; 0.147 negligible, &lt; 0.33 small, &lt; 0.474 medium, otherwise large; Romano et al. 2006). Overlapping windows are not independent, so p-values are optimistic; read effect size first.</p>
+    <p class="tcap"><b>Table 2 |</b> <b>Session comparison.</b> Two-sided Mann–Whitney U on window-level intended-class probabilities; effect size is Cliff's δ (|δ| &lt; 0.147 negligible, &lt; 0.33 small, &lt; 0.474 medium, otherwise large; Romano et al. 2006). Overlapping windows are not independent, so p-values are optimistic; read effect size first.</p>
   </div>
 </section>
 
@@ -170,13 +151,14 @@
   <div class="card" id="calcard"></div>
   <div class="grid2" id="valcards"></div>
   <div class="grid2">
-    <div class="card"><h2><span class="fig">Fig. 6</span> Confusion matrix, random 80/20 split</h2><img src="/figures/cm_random_80_20.png" class="cm" alt="Confusion matrix for the random 80/20 split"></div>
-    <div class="card"><h2><span class="fig">Fig. 7</span> Confusion matrix, 6 held-out subjects</h2><img src="/figures/cm_subject_heldout.png" class="cm" alt="Confusion matrix for held-out subjects"></div>
+    <div class="card"><div id="fig-cm-split"></div></div>
+    <div class="card"><div id="fig-cm-heldout"></div></div>
   </div>
   <div class="grid2">
-    <div class="card"><h2><span class="fig">Fig. 8</span> Reliability diagram of the control score</h2><svg id="reliab" viewBox="0 0 320 300"></svg><p class="note" id="ecenote"></p></div>
-    <div class="card"><h2><span class="fig">Fig. 9</span> Feature importance (mean decrease in Gini impurity, %)</h2><div id="fimp"></div><h3>Accuracy per held-out subject</h3><div id="persub"></div></div>
+    <div class="card"><div id="fig-reliab"></div></div>
+    <div class="card"><div id="fig-persub"></div></div>
   </div>
+  <div class="card"><div id="fimp"></div><p class="tcap" id="fimpcap"></p></div>
 </section>
 
 <!-- ============ RESEARCH ============ -->
@@ -217,6 +199,7 @@
 </section>
 </main>
 <footer>MyoTrace research build · Decoder: Tallapragada &amp; Sagare, WJARR 2024 · Data: UCI EMG for Gestures (Lobov et al., 2019)</footer>
-<script src="/static/app.js?v=4"></script>
+<script src="/static/figs.js?v=6"></script>
+<script src="/static/app.js?v=6"></script>
 </body>
 </html>

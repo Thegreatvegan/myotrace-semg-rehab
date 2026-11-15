@@ -65,6 +65,14 @@ The calibrated decoder is validated offline and reported on the Validation tab. 
 | Fatigue flag | RMS ↓ ≥ 15 % or median frequency ↓ ≥ 8 % from the first to the last attempt |
 | Progress | Session 1 vs. session 2: Δ score, Mann–Whitney U, Cliff's δ |
 | Calibration | Expected calibration error + reliability diagram, so the score can be read as decodability |
+| Minimal detectable change | MDC95 = 1.96·√2·SEM, SEM = SD of session-1 vs session-2 differences / √2, from the 30 reference subjects (19–38 points depending on gesture). A session change counts as real only if \|Δ\| > MDC95 and p < 0.05 |
+| Co-contraction index | 2·min(F,E)/(F+E) on flexor- and extensor-dominant electrode groups during wrist flexion/extension. The groups are inferred from cohort templates, because the armband has no anatomical placement |
+| Muscle synergies | Number of NMF components needed for ≥ 95 % variance accounted for, across all movement windows |
+| Recruitment / relaxation | 20→80 % envelope rise time, and time from hold end until the envelope stays below 20 %. UCI labels mark the hold phase and there are no cue timestamps, so cue-to-onset latency is not measurable |
+| Repeat consistency | Cosine similarity of the 8-channel pattern between repeats of the same gesture |
+| Isolation | 1 − normalised entropy of the baseline-subtracted channel distribution |
+
+Every physiological marker is computed the same way for the patient and the 30 reference subjects and reported as a z-score. All figures share one journal-style plotting layer (`web/figs.js`). Each has a numbered caption with n and the definition of its error bars.
 
 ## Layout
 

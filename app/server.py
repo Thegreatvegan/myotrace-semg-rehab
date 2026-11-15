@@ -15,7 +15,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile, WebSocket, WebSock
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from emg.analysis import MODELS, analyze, compare_sessions, load_norms
+from emg.analysis import MODELS, add_physiology, analyze, compare_sessions, load_norms
 from emg.core import CLASSES, GESTURES, HOP_MS, N_CH, ROOT, read_recording, subject_files, window_features
 
 app = FastAPI(title="MyoTrace - EMG rehabilitation analytics")
@@ -63,6 +63,7 @@ def meta():
     m["patients"] = [{"id": f"S{s:02d}", "label": f"Patient S{s:02d} (UCI subject {s}, unseen by model)", "sessions": 2} for s in HELDOUT]
     m["norms"] = {c: {k: v for k, v in n.items() if k != "values"} for c, n in NORMS["control_score"].items()}
     m["templates"] = NORMS["synergy_template"]
+    m["synergy_sd"] = NORMS.get("synergy_sd", {})
     cal_path = os.path.join(MODELS, "calibration.json")
     m["calibration"] = json.load(open(cal_path)) if os.path.exists(cal_path) else None
     return m
@@ -90,7 +91,7 @@ async def analyze_live(ws: WebSocket, pid: str, series: int):
         await ws.close()
         return
     loop = asyncio.get_running_loop()
-    steps_total = 10
+    steps_total = 11
     done = 0
 
     async def stage(key, running, fn):
@@ -141,7 +142,8 @@ async def analyze_live(ws: WebSocket, pid: str, series: int):
         if not S["labelled"]:
             r = analyze(df, MODEL, NORMS)
             for key, txt in (("worst", "No instructed labels: skipping per-gesture checks"), ("reference", "Reference comparison needs labels: skipped"),
-                             ("fatigue", "Fatigue check needs labels: skipped"), ("synergy", "Synergy check needs labels: skipped")):
+                             ("fatigue", "Fatigue check needs labels: skipped"), ("synergy", "Synergy check needs labels: skipped"),
+                             ("physio", "Physiological markers need labels: skipped")):
                 await stage(key, txt, lambda t=txt: t)
         else:
             cls = MODEL.classes_
@@ -161,7 +163,7 @@ async def analyze_live(ws: WebSocket, pid: str, series: int):
             await stage("worst", f"{GESTURES[worst]}: decoded correctly in {_fmt_pct(acc[worst])} of windows. Checking what it looks like instead…", worst_fn)
 
             def reference():
-                S["r"] = analyze(df, MODEL, NORMS, w=S["w"], proba=S["proba"])
+                S["r"] = analyze(df, MODEL, NORMS, w=S["w"], proba=S["proba"], with_physiology=False)
                 below = [g["name"].lower() for g in S["r"]["gestures"] if g["z"] < -1]
                 tail = f"{len(below)} below range ({', '.join(below)})" if below else "all movements within range"
                 return f"Compared against 30-person healthy reference: {tail}"
@@ -188,6 +190,19 @@ async def analyze_live(ws: WebSocket, pid: str, series: int):
                         f"{np.mean([g['synergy'] for g in gs]):.2f}, lowest {low['name'].lower()} ({low['synergy']:.2f})")
             await stage("synergy", "Matching muscle-activation patterns to the cohort template…", synergy)
 
+            def physio():
+                add_physiology(r, df, S["w"], NORMS)
+                P = {p["key"]: p for p in r["physiology"]}
+                if not P:
+                    return "Physiological markers unavailable (no reference)"
+                def v(k, spec, suffix=""):
+                    return format(P[k]["value"], spec) + suffix if k in P else "n/a"
+                n_out = sum(p["abnormal"] for p in P.values())
+                return (f"Physiology: co-contraction {v('cci_flexion', '.2f')} flex / {v('cci_extension', '.2f')} ext, "
+                        f"{v('n_synergies', '.0f')} muscle synergies (NMF), rise {v('onset_ms', '.0f', ' ms')}, "
+                        f"relaxation {v('relax_ms', '.0f', ' ms')}; {n_out} of {len(P)} markers outside the reference range")
+            await stage("physio", "Computing co-contraction, muscle synergies (NMF), recruitment and relaxation…", physio)
+
         REPORTS[(pid, series)] = r
         await stage("ready", "Assembling report…", lambda: "Report ready")
         await ws.send_json({"type": "report", "report": r})
@@ -204,7 +219,7 @@ def progress(pid: str):
     r1, r2 = report(pid, 1), report(pid, 2)
     if r1.get("mode") != "scored" or r2.get("mode") != "scored":
         raise HTTPException(400, "Both sessions need gesture labels for progress tracking")
-    return compare_sessions(r1, r2, dfs[0], dfs[1], MODEL)
+    return compare_sessions(r1, r2, dfs[0], dfs[1], MODEL, NORMS)
 
 
 @app.post("/api/upload")
