@@ -59,6 +59,8 @@ def meta():
     m["patients"] = [{"id": f"S{s:02d}", "label": f"Patient S{s:02d} (UCI subject {s}, unseen by model)", "sessions": 2} for s in HELDOUT]
     m["norms"] = {c: {k: v for k, v in n.items() if k != "values"} for c, n in NORMS["control_score"].items()}
     m["templates"] = NORMS["synergy_template"]
+    cal_path = os.path.join(MODELS, "calibration.json")
+    m["calibration"] = json.load(open(cal_path)) if os.path.exists(cal_path) else None
     return m
 
 

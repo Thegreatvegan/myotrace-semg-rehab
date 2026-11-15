@@ -191,6 +191,11 @@ def main():
     )
     with open(os.path.join(OUT, "metrics.json"), "w") as f:
         json.dump(meta, f, indent=1)
+    print("\nPer-patient calibration experiment (2nd attempts of held-out subjects; 1st attempts = calibration)...")
+    import calibration
+    cal = calibration.run(df, heldout)
+    with open(os.path.join(OUT, "calibration.json"), "w") as f:
+        json.dump(cal, f, indent=1)
     print(f"\nHeld-out (unseen) subjects: {heldout}")
     print(f"Generalization gap (random split - unseen subjects): {meta['generalization_gap'] * 100:.1f} pts")
     print(f"Saved models + metrics to {OUT} in {time.time() - t0:.1f}s")
