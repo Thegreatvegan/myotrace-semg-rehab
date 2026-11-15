@@ -6,7 +6,7 @@
 <title>MyoTrace · sEMG Rehabilitation Analytics</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css?v=5">
+<link rel="stylesheet" href="/static/style.css?v=7">
 </head>
 <body>
 <header>
@@ -47,6 +47,13 @@
     <ol class="alog" id="alog"></ol>
   </div>
   <div id="reportbody">
+  <div class="calbar">
+    <label class="switch"><input type="checkbox" id="caltoggle"><span class="slider"></span>
+      <span>Calibrate to this patient <span class="muted">(uses first attempt of each movement)</span></span></label>
+    <span class="calbadge" id="calbadge" hidden>Calibrated · first attempts used for calibration, not scored</span>
+    <span class="muted" id="calstatus"></span>
+  </div>
+  <div class="card" id="calreport" hidden></div>
   <div class="summary" id="summary"></div>
   <div class="card">
     <h2>Findings</h2>
@@ -199,7 +206,7 @@
 </section>
 </main>
 <footer>MyoTrace research build · Decoder: Tallapragada &amp; Sagare, WJARR 2024 · Data: UCI EMG for Gestures (Lobov et al., 2019)</footer>
-<script src="/static/figs.js?v=6"></script>
-<script src="/static/app.js?v=6"></script>
+<script src="/static/figs.js?v=7"></script>
+<script src="/static/app.js?v=7"></script>
 </body>
 </html>

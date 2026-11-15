@@ -303,3 +303,28 @@ function figPerSubject(box, per, n) {
   box.insertAdjacentHTML("beforeend", `<figcaption>${caption(n, "Decoding accuracy per held-out subject",
     `Each point is one subject never seen in training. Square = mean ${(mean * 100).toFixed(1)}%; error bar = 95% CI across subjects (t-distribution, df = ${nS - 1}): ${((mean - half) * 100).toFixed(1)}–${((mean + half) * 100).toFixed(1)}%. n = ${nS} subjects.`)}</figcaption>`);
 }
+
+// ---------------------------------------------------------------- Fig: per-patient calibration, before -> after
+function figCalibration(box, c, n) {
+  box = typeof box === "string" ? document.querySelector(box) : box;
+  const G = c.gestures, rowH = 40, T = 26, W = 1180, H = T + rowH * G.length + 58;
+  const s = figure(box, W, H, "");
+  const xL = 170, xR = 820, sx = (v) => xL + Math.max(0, Math.min(1, v)) * (xR - xL);
+  [0, 0.25, 0.5, 0.75, 1].forEach((v) => { el("line", { x1: sx(v), x2: sx(v), y1: T - 8, y2: T + rowH * G.length, stroke: FC.grid }, s); txt(s, sx(v), T + rowH * G.length + 18, `${v * 100}%`, { anchor: "middle" }); });
+  xAxisLine(s, xL, xR, T + rowH * G.length);
+  txt(s, (xL + xR) / 2, T + rowH * G.length + 40, "Window decode accuracy on later (scored) attempts", { anchor: "middle", size: FS.label, fill: FC.ink });
+  txt(s, 850, 14, "Before → after", { weight: 600, fill: FC.ink }); txt(s, 1000, 14, "Control score", { weight: 600, fill: FC.ink }); txt(s, W, 14, "Windows", { weight: 600, fill: FC.ink, anchor: "end" });
+  G.forEach((g, i) => {
+    const y = T + rowH * i + rowH / 2, up = g.acc_after - g.acc_before;
+    const col = up > 0.05 ? FC.good : up < -0.05 ? FC.bad : "#9aa3ae";
+    txt(s, 0, y + 4, g.name, { fill: FC.ink });
+    el("line", { x1: sx(g.acc_before), x2: sx(g.acc_after), y1: y, y2: y, stroke: col, "stroke-width": 2.2 }, s);
+    el("circle", { cx: sx(g.acc_before), cy: y, r: 5.5, fill: "#fff", stroke: FC.ink, "stroke-width": 1.4 }, s);
+    el("circle", { cx: sx(g.acc_after), cy: y, r: 5.5, fill: GC[g.gesture], stroke: FC.ink, "stroke-width": 1.2 }, s);
+    txt(s, 850, y + 4, `${(g.acc_before * 100).toFixed(0)}% → ${(g.acc_after * 100).toFixed(0)}%`, { fill: up > 0.05 ? FC.good : FC.ink, weight: up > 0.05 ? 600 : 400 });
+    txt(s, 1000, y + 4, `${g.score_before.toFixed(0)} → ${g.score_after.toFixed(0)}`);
+    txt(s, W, y + 4, g.n_windows, { anchor: "end", fill: FC.faint });
+  });
+  box.insertAdjacentHTML("beforeend", `<figcaption>${caption(n, "Decoding before and after per-patient calibration",
+    `Open circle = population decoder (trained on 30 subjects); filled = same decoder retrained with this patient's first attempt of each movement added (sample weight ${c.weight}). Both are evaluated only on the patient's later attempts, which were never used for calibration. n = ${c.n_eval_windows} windows from ${c.n_eval_attempts} scored attempts; calibration used ${c.n_cal_windows} windows from ${c.n_cal_attempts} first attempts. Protocol validated offline on 6 held-out subjects (74.5% → 89.0%).`)}</figcaption>`);
+}

@@ -131,6 +131,7 @@ def main():
     subjects = all_subjects()
     print(f"Loading {len(subjects)} subjects and extracting features (200 ms windows, 50% overlap)...")
     df = build_dataset(subjects)
+    df.to_pickle(os.path.join(ROOT, "data", "features.pkl"))  # reused by the server for per-patient calibration
     X = df[FEATURE_NAMES].to_numpy()
     y = df["y"].to_numpy()
     g = df["subject"].to_numpy()

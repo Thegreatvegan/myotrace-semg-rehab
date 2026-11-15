@@ -5,7 +5,9 @@ import asyncio
 import io
 import json
 import os
+import time
 import uuid
+from collections import OrderedDict
 from functools import lru_cache
 
 import joblib
@@ -16,7 +18,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from emg.analysis import MODELS, add_physiology, analyze, compare_sessions, load_norms
-from emg.core import CLASSES, GESTURES, HOP_MS, N_CH, ROOT, read_recording, subject_files, window_features
+from emg.core import (CLASSES, FEATURE_NAMES, GESTURES, HOP_MS, N_CH, ROOT, build_dataset, read_recording,
+                      subject_files, window_features)
+from train import make_model
 
 app = FastAPI(title="MyoTrace - EMG rehabilitation analytics")
 MODEL = joblib.load(os.path.join(MODELS, "rf_loso.joblib"))  # trained on 30 subjects only
@@ -209,6 +213,82 @@ async def analyze_live(ws: WebSocket, pid: str, series: int):
         await ws.close()
     except WebSocketDisconnect:
         pass
+
+
+# ---------------------------------------------------------------- per-patient calibration
+# Validated offline in calibration.py (held-out accuracy 74.5% -> 89.0%): retrain the RF on the
+# 30 training subjects plus the patient's FIRST attempt of each gesture (weight 5), then score only
+# the patient's later attempts. Reports keep using the uncalibrated model so reference z-scores stay
+# comparable; calibration results are shown alongside. Models are cached per patient/session.
+CAL_WEIGHT = 5.0
+CAL_CACHE: "OrderedDict[tuple[str, int], dict]" = OrderedDict()
+_TRAIN = None
+
+
+def _train_set():
+    global _TRAIN
+    if _TRAIN is None:
+        path = os.path.join(ROOT, "data", "features.pkl")
+        if os.path.exists(path):
+            d = pd.read_pickle(path)
+        else:
+            d = build_dataset(METRICS["train_subjects"])
+            d.to_pickle(path)
+        d = d[d["subject"].isin(METRICS["train_subjects"])]
+        _TRAIN = (d[FEATURE_NAMES].to_numpy(), d["y"].to_numpy())
+    return _TRAIN
+
+
+def _calibrate(pid: str, series: int) -> dict:
+    key = (pid, series)
+    if key in CAL_CACHE:
+        CAL_CACHE.move_to_end(key)
+        return {**CAL_CACHE[key]["result"], "cached": True}
+    dfs = sessions(pid)
+    if not 1 <= series <= len(dfs):
+        raise HTTPException(404, "No such session")
+    w = window_features(dfs[series - 1])
+    y, att = w["y"], w["attempt"]
+    if not len(y):
+        raise HTTPException(400, "Calibration needs gesture labels")
+    first = {int(c): int(att[y == c].min()) for c in np.unique(y)}
+    cal = np.array([att[i] == first[int(y[i])] for i in range(len(y))])
+    ev = ~cal
+    if ev.sum() == 0:
+        raise HTTPException(400, "Calibration needs at least two attempts of a gesture (first = calibration, later = scored)")
+    Xtr, ytr = _train_set()
+    t0 = time.time()
+    m = make_model().fit(np.vstack([Xtr, w["X"][cal]]), np.r_[ytr, y[cal]],
+                         randomforestclassifier__sample_weight=np.r_[np.ones(len(ytr)), np.full(cal.sum(), CAL_WEIGHT)])
+    fit_s = time.time() - t0
+    Xe, ye = w["X"][ev], y[ev]
+    pb, pa = MODEL.predict_proba(Xe), m.predict_proba(Xe)
+    cls = MODEL.classes_
+    db, da = cls[pb.argmax(1)], cls[pa.argmax(1)]
+    gestures = []
+    for c in CLASSES:
+        mk = ye == c
+        if not mk.any():
+            continue
+        j = int(np.searchsorted(cls, c))
+        gestures.append(dict(gesture=c, name=GESTURES[c], n_windows=int(mk.sum()),
+                             n_attempts=int(len(np.unique(att[ev][mk]))),
+                             acc_before=float((db[mk] == c).mean()), acc_after=float((da[mk] == c).mean()),
+                             score_before=float(pb[mk, j].mean() * 100), score_after=float(pa[mk, j].mean() * 100)))
+    result = dict(pid=pid, series=series, weight=CAL_WEIGHT, fit_seconds=round(fit_s, 1),
+                  n_cal_windows=int(cal.sum()), n_cal_attempts=len(first),
+                  n_eval_windows=int(ev.sum()), n_eval_attempts=int(len(np.unique(att[ev]))),
+                  acc_before=float((db == ye).mean()), acc_after=float((da == ye).mean()),
+                  gestures=gestures, cached=False)
+    CAL_CACHE[key] = {"result": result, "model": m}
+    while len(CAL_CACHE) > 8:
+        CAL_CACHE.popitem(last=False)
+    return result
+
+
+@app.get("/api/calibrate/{pid}/{series}")
+def calibrate(pid: str, series: int):
+    return _calibrate(pid, series)
 
 
 @app.get("/api/progress/{pid}")

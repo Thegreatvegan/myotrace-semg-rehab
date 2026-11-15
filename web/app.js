@@ -134,7 +134,37 @@ function loadReport() {
   aws.onclose = () => { if (my === runId && aws) { aws = null; skipAnalysis(my); } }; // connection dropped: fall back to HTTP
 }
 
+// ---------------------------------------------------------------- per-patient calibration
+// Default reports use the population decoder so reference z-scores stay comparable. The toggle
+// retrains the RF with this patient's first attempts (server caches the model) and shows the result
+// alongside: first attempts are calibration only, later attempts are scored.
+let calReq = 0;
+async function applyCalibration() {
+  const on = $("#caltoggle").checked, my = ++calReq;
+  $("#calbadge").hidden = !on;
+  if (!on) { $("#calreport").hidden = true; $("#calstatus").textContent = ""; return; }
+  $("#calstatus").textContent = "Retraining the Random Forest with this patient's first attempts…";
+  let c;
+  try { c = await api(`/api/calibrate/${PID}/${SERIES}`); }
+  catch (e) { if (my === calReq) { $("#calstatus").textContent = "Calibration unavailable: " + e.message; $("#calbadge").hidden = true; } return; }
+  if (my !== calReq || !$("#caltoggle").checked) return;
+  $("#calstatus").textContent = c.cached ? "Cached patient model" : `Patient model trained in ${c.fit_seconds} s`;
+  const box = $("#calreport");
+  box.hidden = false;
+  box.innerHTML = `<h2>Per-patient calibration</h2>
+    <div class="calhead">
+      <div><div class="big">${pct(c.acc_before, 0)}<span class="arrow2">→</span>${pct(c.acc_after, 0)}</div>
+        <div class="lab">Decode accuracy on later attempts (${c.n_eval_windows} windows)</div></div>
+      <div><div class="big">${sgn((c.acc_after - c.acc_before) * 100, 0)} pts</div><div class="lab">Gain from calibration</div></div>
+      <div class="lab" style="max-width:420px">The summary cards, z-scores and figures below still use the uncalibrated decoder, so they stay comparable with the healthy reference.</div>
+    </div><div id="fig-cal"></div>`;
+  figCalibration("#fig-cal", c, "S1");
+}
+$("#caltoggle").onchange = applyCalibration;
+
 function renderReport(r) {
+  $("#caltoggle").disabled = r.mode !== "scored";
+  applyCalibration();
   if (r.mode !== "scored") return renderDecodeOnly(r);
   const below = r.gestures.filter((g) => g.z < -1).length;
   const fat = r.gestures.filter((g) => g.fatigue).length;
