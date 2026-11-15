@@ -23,6 +23,10 @@ python run.py
 
 Open http://localhost:8000. On first run, `run.py` downloads the UCI dataset (~18 MB) and trains (~1 min). After that it starts straight away. Pass `python run.py --retrain` to force retraining, or run `python train.py` on its own to print the metrics.
 
+## Deploy on Render
+
+The repo includes a `render.yaml` blueprint. In Render, choose **New → Blueprint**, connect this GitHub repo and apply it. The build step downloads the dataset and trains the model (`python run.py --prepare`). The start step serves the app with WebSockets on Render's `$PORT`. Vercel is not supported, because its serverless functions can't hold WebSocket connections.
+
 ## Model (paper setup, unchanged)
 
 `StandardScaler → RandomForestClassifier(n_estimators=100, criterion="gini", random_state=42)` on 24 features: RMS, waveform length and zero-crossing rate for each of the 8 channels. Windows are 200 ms with 50 % overlap. The data is the UCI *EMG data for gestures* set (MYO armband, 36 subjects), classes 1–6. Class 0 (unmarked) and class 7 (extended palm, not done by all subjects) are dropped.
