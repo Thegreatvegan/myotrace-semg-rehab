@@ -104,6 +104,8 @@ def analyze(df, model, norms) -> dict:
         rms_chg = (A[-1]["rms"] - A[0]["rms"]) / max(A[0]["rms"], 1e-9) if len(A) > 1 else 0.0
         mdf_chg = (A[-1]["mdf"] - A[0]["mdf"]) / max(A[0]["mdf"], 1e-9) if len(A) > 1 else 0.0
         reasons = []
+        if c == 1:  # rest has no voluntary contraction, so fatigue indices are undefined
+            rms_chg = mdf_chg = 0.0
         if rms_chg <= -RMS_DROP:
             reasons.append(f"RMS amplitude fell {-rms_chg * 100:.0f}% across attempts")
         if mdf_chg <= -MDF_DROP:
