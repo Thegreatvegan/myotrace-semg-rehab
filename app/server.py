@@ -40,12 +40,16 @@ def _subject(s: int):
     return [read_recording(f) for f in subject_files(s)]
 
 
-@lru_cache(maxsize=64)
+REPORTS: dict[tuple[str, int], dict] = {}  # filled by the staged pipeline and the HTTP endpoint
+
+
 def _report(pid: str, series: int):
-    dfs = sessions(pid)
-    if not 1 <= series <= len(dfs):
-        raise HTTPException(404, "No such session")
-    return analyze(dfs[series - 1], MODEL, NORMS)
+    if (pid, series) not in REPORTS:
+        dfs = sessions(pid)
+        if not 1 <= series <= len(dfs):
+            raise HTTPException(404, "No such session")
+        REPORTS[(pid, series)] = analyze(dfs[series - 1], MODEL, NORMS)
+    return REPORTS[(pid, series)]
 
 
 @app.get("/api/meta")
@@ -66,9 +70,130 @@ def meta():
 
 @app.get("/api/report/{pid}/{series}")
 def report(pid: str, series: int):
-    if pid in UPLOADS:  # uploads are not cached by id collision risk
-        return analyze(UPLOADS[pid][series - 1], MODEL, NORMS)
     return _report(pid, series)
+
+
+def _fmt_pct(v):
+    return f"{v * 100:.0f}%"
+
+
+@app.websocket("/ws/analyze/{pid}/{series}")
+async def analyze_live(ws: WebSocket, pid: str, series: int):
+    """Run the analysis pipeline stage by stage and narrate each stage with its real results.
+    Each stage is held for at least MIN_STEP seconds so the log stays readable."""
+    MIN_STEP = 0.38
+    await ws.accept()
+    try:
+        df = sessions(pid)[series - 1]
+    except Exception:  # noqa: BLE001
+        await ws.send_json({"type": "error", "text": "Unknown patient or session"})
+        await ws.close()
+        return
+    loop = asyncio.get_running_loop()
+    steps_total = 10
+    done = 0
+
+    async def stage(key, running, fn):
+        """Announce a stage, run fn() off the event loop, then report its result text."""
+        nonlocal done
+        await ws.send_json({"type": "step", "id": key, "status": "running", "text": running, "progress": done / steps_total})
+        t0 = loop.time()
+        text = await asyncio.to_thread(fn)
+        await asyncio.sleep(max(0.0, MIN_STEP - (loop.time() - t0)))
+        done += 1
+        await ws.send_json({"type": "step", "id": key, "status": "done", "text": text, "progress": done / steps_total})
+
+    S = {}
+    try:
+        def read():
+            t = df["time"].to_numpy(float)
+            fs = 1000.0 / float(np.median(np.diff(t)))
+            S["labelled"] = bool((df["class"] > 0).any())
+            return f"Reading recording: {(t[-1] - t[0]) / 1000:.0f} s, {N_CH} channels, ~{fs / 1000:.0f} kHz"
+        await stage("read", "Reading recording…", read)
+
+        def attempts():
+            c = df["class"].to_numpy(int)
+            runs = np.r_[0, np.flatnonzero(np.diff(c)) + 1]
+            labs = c[runs]
+            labs = labs[np.isin(labs, CLASSES)]
+            if not len(labs):
+                return "No instructed-gesture labels found: decoding only"
+            return f"Found {len(labs)} movement attempts across {len(set(labs.tolist()))} gestures"
+        await stage("attempts", "Locating movement attempts…", attempts)
+
+        def windows():
+            S["w"] = window_features(df, keep_unlabeled=not S["labelled"])
+            return f"Sliced into {len(S['w']['X'])} windows of 200 ms (50% overlap)"
+        await stage("windows", "Slicing into 200 ms windows…", windows)
+
+        def features():
+            n, k = S["w"]["X"].shape
+            return f"Extracted RMS, waveform length, zero crossings: {k} features × {n} windows"
+        await stage("features", "Extracting RMS, waveform length, zero crossings…", features)
+
+        def decode():
+            S["proba"] = MODEL.predict_proba(S["w"]["X"])
+            conf = S["proba"].max(1).mean()
+            return f"Random Forest decoder (100 trees) ran on {len(S['proba'])} windows, mean confidence {_fmt_pct(conf)}"
+        await stage("decode", "Running Random Forest decoder (100 trees)…", decode)
+
+        if not S["labelled"]:
+            r = analyze(df, MODEL, NORMS)
+            for key, txt in (("worst", "No instructed labels: skipping per-gesture checks"), ("reference", "Reference comparison needs labels: skipped"),
+                             ("fatigue", "Fatigue check needs labels: skipped"), ("synergy", "Synergy check needs labels: skipped")):
+                await stage(key, txt, lambda t=txt: t)
+        else:
+            cls = MODEL.classes_
+            y = S["w"]["y"]
+            pred = cls[S["proba"].argmax(1)]
+            acc = {c: float((pred[y == c] == c).mean()) for c in CLASSES if (y == c).any()}
+            worst = min((c for c in acc if c != 1), key=acc.get)
+
+            def worst_fn():
+                m = y == worst
+                vals, counts = np.unique(pred[m][pred[m] != worst], return_counts=True)
+                base = f"{GESTURES[worst]}: decoded correctly in {_fmt_pct(acc[worst])} of windows"
+                if len(vals):
+                    j = counts.argmax()
+                    return f"{base}; most often decoded as {GESTURES[int(vals[j])].lower()} ({_fmt_pct(counts[j] / m.sum())})"
+                return base
+            await stage("worst", f"{GESTURES[worst]}: decoded correctly in {_fmt_pct(acc[worst])} of windows. Checking what it looks like instead…", worst_fn)
+
+            def reference():
+                S["r"] = analyze(df, MODEL, NORMS, w=S["w"], proba=S["proba"])
+                below = [g["name"].lower() for g in S["r"]["gestures"] if g["z"] < -1]
+                tail = f"{len(below)} below range ({', '.join(below)})" if below else "all movements within range"
+                return f"Compared against 30-person healthy reference: {tail}"
+            await stage("reference", "Comparing against 30-person healthy reference…", reference)
+            r = S["r"]
+
+            def fatigue():
+                fl = [g for g in r["gestures"] if g["fatigue"]]
+                if not fl:
+                    return "Checked for fatigue: no RMS or median-frequency decline on repeat attempts"
+                parts = []
+                for g in fl:
+                    if g["rms_change"] <= -0.15:
+                        parts.append(f"{g['name'].lower()} RMS dropped {-g['rms_change'] * 100:.0f}% on the repeat attempt")
+                    else:
+                        parts.append(f"{g['name'].lower()} median frequency fell {-g['mdf_change'] * 100:.0f}%")
+                return "Checked for fatigue: " + "; ".join(parts)
+            await stage("fatigue", "Checking for fatigue across repeat attempts…", fatigue)
+
+            def synergy():
+                gs = [g for g in r["gestures"] if g["gesture"] != 1]
+                low = min(gs, key=lambda g: g["synergy"])
+                return (f"Matched muscle-activation patterns to the cohort template: mean similarity "
+                        f"{np.mean([g['synergy'] for g in gs]):.2f}, lowest {low['name'].lower()} ({low['synergy']:.2f})")
+            await stage("synergy", "Matching muscle-activation patterns to the cohort template…", synergy)
+
+        REPORTS[(pid, series)] = r
+        await stage("ready", "Assembling report…", lambda: "Report ready")
+        await ws.send_json({"type": "report", "report": r})
+        await ws.close()
+    except WebSocketDisconnect:
+        pass
 
 
 @app.get("/api/progress/{pid}")

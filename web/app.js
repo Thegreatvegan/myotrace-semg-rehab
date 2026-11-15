@@ -31,6 +31,8 @@ document.querySelectorAll("nav button").forEach((b) =>
   })
 );
 
+const showTab = (t) => document.querySelector(`nav button[data-tab="${t}"]`).click();
+
 // ---------------------------------------------------------------- init
 async function init() {
   META = await api("/api/meta");
@@ -54,7 +56,7 @@ function fillPatients() {
   }
   if (PID) sel.value = PID;
 }
-$("#patient").onchange = (e) => { PID = e.target.value; SERIES = 1; $("#series").value = "1"; stopStream(); loadReport(); progLoaded = null; };
+$("#patient").onchange = (e) => { PID = e.target.value; SERIES = 1; $("#series").value = "1"; stopStream(); showTab("report"); loadReport(); progLoaded = null; };
 $("#series").onchange = (e) => { SERIES = +e.target.value; stopStream(); loadReport(); };
 $("#upload").onchange = async (e) => {
   const fd = new FormData();
@@ -63,18 +65,76 @@ $("#upload").onchange = async (e) => {
     const r = await api("/api/upload", { method: "POST", body: fd });
     uploads.push({ id: r.id, label: `${r.names.join(" + ")} (${r.sessions} session${r.sessions > 1 ? "s" : ""})`, sessions: r.sessions });
     PID = r.id; SERIES = 1; $("#series").value = "1";
-    fillPatients(); loadReport();
+    fillPatients(); showTab("report"); progLoaded = null; loadReport();
   } catch (err) { alert("Upload failed: " + err.message); }
   e.target.value = "";
 };
 
 // ---------------------------------------------------------------- report
-async function loadReport() {
-  $("#kpis").innerHTML = `<div class="kpi"><div class="l">Analysing…</div></div>`;
-  let r;
-  $("#summary").innerHTML = `<div class="sum"><div class="q">Analysing session…</div></div>`;
-  try { r = await api(`/api/report/${PID}/${SERIES}`); }
-  catch (e) { $("#summary").innerHTML = `<div class="sum bad"><div class="q">${e.message}</div></div>`; $("#kpis").innerHTML = `<div class="kpi"><div class="l">${e.message}</div></div>`; return; }
+// ---------------------------------------------------------------- live analysis log
+// Each line is a real pipeline stage streamed from /ws/analyze; the server holds every stage
+// for a minimum time so it stays readable, then sends the finished report.
+let aws = null, runId = 0;
+const ICON_SPIN = `<span class="ic spin"></span>`;
+const ICON_OK = `<svg class="ic chk" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const numify = (t) => t.replace(/(~?\d[\d.,]*\s?(?:%|ms|s|kHz|Hz)?)(?![\w])/g, '<span class="num">$1</span>');
+
+function logLine(list, id, status, text, final) {
+  let li = list.querySelector(`[data-id="${id}"]`);
+  if (!li) { li = document.createElement("li"); li.dataset.id = id; list.appendChild(li); }
+  li.className = status + (final ? " final" : "");
+  li.innerHTML = (status === "done" ? ICON_OK : ICON_SPIN) + `<span>${numify(text)}</span>`;
+}
+function finishAnalysis(r, my) {
+  if (my !== runId) return;
+  if (aws) { aws.onclose = null; aws.close(); aws = null; }
+  $("#alogcopy").innerHTML = $("#alog").innerHTML;
+  $("#alogcopy").querySelectorAll(".spin").forEach((e) => e.remove());
+  const panel = $("#analysis");
+  panel.classList.add("leaving");
+  setTimeout(() => {
+    if (my !== runId) return;
+    panel.hidden = true; panel.classList.remove("leaving");
+    const body = $("#reportbody");
+    body.hidden = false; body.classList.remove("entering"); void body.offsetWidth; body.classList.add("entering");
+    renderReport(r);
+  }, 380);
+}
+async function skipAnalysis(my) {
+  if (aws) { aws.onclose = null; aws.close(); aws = null; }
+  try { finishAnalysis(await api(`/api/report/${PID}/${SERIES}`), my); }
+  catch (e) { $("#atitle").textContent = "Analysis failed: " + e.message; }
+}
+function loadReport() {
+  const my = ++runId;
+  if (aws) { aws.onclose = null; aws.close(); aws = null; }
+  $("#reportbody").hidden = true;
+  const panel = $("#analysis");
+  panel.hidden = false; panel.classList.remove("leaving");
+  const opt = $("#patient").selectedOptions[0];
+  $("#atitle").textContent = `Analysing ${opt ? opt.value.replace(/^U.*/, "uploaded recording") : PID}, session ${SERIES}`;
+  $("#alog").innerHTML = ""; $("#abarfill").style.width = "0";
+  $("#askip").onclick = (e) => { e.preventDefault(); skipAnalysis(my); };
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  aws = new WebSocket(`${proto}://${location.host}/ws/analyze/${PID}/${SERIES}`);
+  aws.onmessage = (ev) => {
+    if (my !== runId) return;
+    const m = JSON.parse(ev.data);
+    if (m.type === "step") {
+      logLine($("#alog"), m.id, m.status, m.text, m.id === "ready");
+      $("#abarfill").style.width = `${Math.max(4, m.progress * 100)}%`;
+    } else if (m.type === "report") {
+      aws.onclose = null;
+      $("#logmeta").textContent = `· ${$("#alog").children.length} stages`;
+      setTimeout(() => finishAnalysis(m.report, my), 450);
+    } else if (m.type === "error") {
+      $("#atitle").textContent = m.text;
+    }
+  };
+  aws.onclose = () => { if (my === runId && aws) { aws = null; skipAnalysis(my); } }; // connection dropped: fall back to HTTP
+}
+
+function renderReport(r) {
   if (r.mode !== "scored") return renderDecodeOnly(r);
   const below = r.gestures.filter((g) => g.z < -1).length;
   const fat = r.gestures.filter((g) => g.fatigue).length;

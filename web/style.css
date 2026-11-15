@@ -33,6 +33,36 @@ select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset
 .recbar div:last-child{border-right:none}
 .recbar b{color:var(--text);font-weight:500;margin-left:4px}
 
+.btn.upload{display:inline-flex!important;align-items:center;gap:10px;background:var(--accent);border-color:var(--accent);color:#fff;padding:7px 16px 7px 13px;min-height:44px;box-shadow:0 1px 2px rgba(16,24,40,.12)}
+.controls label.btn.upload{flex-direction:row;color:#fff}
+.btn.upload:hover{background:#18405f}
+.btn.upload svg{width:20px;height:20px;flex:none}
+.btn.upload span{display:flex;flex-direction:column;line-height:1.2;text-align:left}
+.btn.upload b{font-size:14px;font-weight:600}
+.btn.upload small{font-size:11px;color:#c9d7e6;font-weight:400}
+
+/* ---------- live analysis log ---------- */
+.analysis{position:relative;overflow:hidden;padding-top:20px;max-width:880px;margin-left:auto;margin-right:auto;transition:opacity .35s ease,transform .35s ease}
+.analysis.leaving{opacity:0;transform:translateY(-8px)}
+.abar{position:absolute;left:0;right:0;top:0;height:3px;background:var(--line2)}
+.abar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s ease}
+.ahead{display:flex;justify-content:space-between;align-items:baseline}
+.ahead a{font-size:12.5px;color:var(--muted)}
+.alog{list-style:none;margin:4px 0 0;padding:0;font-size:13.5px}
+.alog li{display:grid;grid-template-columns:22px 1fr;gap:6px;padding:6px 0;border-bottom:1px solid var(--line2);animation:fadein .3s ease both}
+.alog li:last-child{border-bottom:none}
+.alog li.running{color:var(--muted)}
+.alog .num{font-family:var(--mono);font-size:12.5px;color:var(--text);background:var(--panel2);padding:0 3px;border-radius:2px}
+.alog li.done.final{font-weight:600}
+.alog .ic{width:14px;height:14px;margin-top:3px}
+.alog .spin{border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
+.alog .chk{color:var(--good)}
+.alog.static li{animation:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fadein{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+#reportbody.entering{animation:slidein .45s ease both}
+@keyframes slidein{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
 /* ---------- tabs ---------- */
 nav{display:flex;gap:0;padding:0 28px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto}
 nav button{background:none;border:none;color:var(--muted);padding:11px 0;margin-right:26px;font:500 13.5px var(--sans);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}

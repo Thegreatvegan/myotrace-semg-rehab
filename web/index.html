@@ -6,7 +6,7 @@
 <title>MyoTrace · sEMG Rehabilitation Analytics</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css?v=3">
+<link rel="stylesheet" href="/static/style.css?v=4">
 </head>
 <body>
 <header>
@@ -21,8 +21,9 @@
     <label>Session
       <select id="series"><option value="1">Session 1</option><option value="2">Session 2</option></select>
     </label>
-    <label class="btn" title="CSV/TSV with columns time, ch1..ch8, class. Select 1 or 2 files (2 = two sessions).">
-      Upload EMG
+    <label class="btn upload" title="CSV/TSV with columns time, ch1..ch8, class. Select 1 or 2 files (2 = two sessions).">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3M5.5 7.5 10 3l4.5 4.5M3 13v3.5h14V13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span><b>Upload EMG recording</b><small>CSV · 8 channels · 1 or 2 sessions</small></span>
       <input type="file" id="upload" multiple accept=".csv,.txt,.tsv" hidden>
     </label>
   </div>
@@ -40,6 +41,12 @@
 <main>
 <!-- ============ REPORT ============ -->
 <section id="report" class="tab active">
+  <div class="analysis card" id="analysis" hidden>
+    <div class="abar"><i id="abarfill"></i></div>
+    <div class="ahead"><h2 id="atitle">Analysing session</h2><a href="#" id="askip">Skip</a></div>
+    <ol class="alog" id="alog"></ol>
+  </div>
+  <div id="reportbody">
   <div class="summary" id="summary"></div>
   <div class="grid2">
     <div class="card">
@@ -83,6 +90,11 @@
     </div>
   </div>
   </details>
+  <details class="detail" id="logdetails">
+  <summary>Analysis log <span id="logmeta">· how this report was computed</span></summary>
+  <div class="card"><ol class="alog static" id="alogcopy"></ol></div>
+  </details>
+  </div>
 </section>
 
 <!-- ============ LIVE ============ -->
@@ -205,6 +217,6 @@
 </section>
 </main>
 <footer>MyoTrace research build · Decoder: Tallapragada &amp; Sagare, WJARR 2024 · Data: UCI EMG for Gestures (Lobov et al., 2019)</footer>
-<script src="/static/app.js?v=3"></script>
+<script src="/static/app.js?v=4"></script>
 </body>
 </html>

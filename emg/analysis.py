@@ -58,11 +58,15 @@ def _cm_png(cm) -> str:
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def analyze(df, model, norms) -> dict:
-    w = window_features(df)
+def analyze(df, model, norms, w=None, proba=None) -> dict:
+    """Full session analysis. `w` / `proba` can be passed in when the caller already computed them
+    (the staged /ws/analyze pipeline does this so each stage runs exactly once)."""
+    if w is None:
+        w = window_features(df)
     if len(w["y"]) == 0:
         return decode_only(df, model)
-    proba = model.predict_proba(w["X"])
+    if proba is None:
+        proba = model.predict_proba(w["X"])
     cls = model.classes_
     pred = cls[proba.argmax(1)]
     y = w["y"]
