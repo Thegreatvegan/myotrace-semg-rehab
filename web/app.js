@@ -1,7 +1,9 @@
 // MyoTrace frontend: plain JS, no build step.
 const $ = (s) => document.querySelector(s);
 const NS = "http://www.w3.org/2000/svg";
-const GCOL = { 1: "#7f95ab", 2: "#ff8a65", 3: "#5aa9ff", 4: "#3ec9b4", 5: "#c792ea", 6: "#f2b84b" };
+// Okabe-Ito colour-blind-safe palette
+const GCOL = { 1: "#999999", 2: "#E69F00", 3: "#56B4E9", 4: "#009E73", 5: "#CC79A7", 6: "#0072B2" };
+const INK = "#1b2430", MUTED = "#5f6b7a", GRID = "#e6e9ed", ACC = "#1f4e79", WARN = "#b7791f", BAD = "#a8261b", GOOD = "#256a3a";
 const SHORT = { 1: "Rest", 2: "Fist", 3: "Flex", 4: "Ext", 5: "Rad", 6: "Uln" };
 let META = null, PID = null, SERIES = 1, uploads = [];
 const fmt = (v, d = 1) => (v == null || isNaN(v) ? "—" : Number(v).toFixed(d));
@@ -79,18 +81,23 @@ async function loadReport() {
   const syn = r.gestures.reduce((a, g) => a + g.synergy, 0) / r.gestures.length;
   const normOverall = Object.values(META.norms).reduce((a, n) => a + n.mean, 0) / 6;
   $("#kpis").innerHTML = [
-    kpi("Motor Control Index", fmt(r.overall_score, 0), `reference ${fmt(normOverall, 0)} · 0–100`, r.overall_score < normOverall - 10 ? "var(--warn)" : "var(--accent)"),
+    kpi("Motor Control Index", fmt(r.overall_score, 0), `reference ${fmt(normOverall, 0)} · 0–100`, r.overall_score < normOverall - 10 ? "var(--warn)" : null),
     kpi("Window decode accuracy", pct(r.window_accuracy, 0), `${r.n_windows} windows · ${fmt(r.duration_s, 0)} s`),
     kpi("Mean synergy similarity", fmt(syn, 2), "vs. cohort template", syn < 0.85 ? "var(--warn)" : null),
-    kpi("Gestures below reference", `${below}/${r.gestures.length}`, "z < −1", below ? "var(--warn)" : "var(--accent)"),
-    kpi("Fatigue flags", fat, "RMS ↓ / MDF ↓ across attempts", fat ? "var(--warn)" : "var(--accent)"),
+    kpi("Gestures below reference", `${below}/${r.gestures.length}`, "z < −1", below ? "var(--warn)" : null),
+    kpi("Fatigue flags", fat, "RMS or MDF decline across attempts", fat ? "var(--warn)" : null),
   ].join("");
   renderSummary(r, normOverall);
+  const opt = $("#patient").selectedOptions[0];
+  $("#recbar").innerHTML = [
+    ["Patient", opt ? opt.value : PID], ["Session", SERIES], ["Recording", `${fmt(r.duration_s, 0)} s · ${r.attempts.length} attempts`],
+    ["Analysis windows", `${r.n_windows} × 200 ms`], ["Decoder", "Random Forest, 100 trees (WJARR 2024)"], ["Reference cohort", "n = 30 healthy adults"],
+  ].map(([k, v]) => `<div>${k}<b>${v}</b></div>`).join("");
   $("#flags").innerHTML = r.flags.length
     ? r.flags.map((f) => `<li class="${/SD below|atypical/.test(f) ? "bad" : ""}">${f}</li>`).join("")
     : `<li class="ok">All gestures within the reference range; no fatigue markers detected.</li>`;
   $("#subs").innerHTML = r.substitutions.length
-    ? r.substitutions.map((s) => `<div class="mono">${s.instructed} → decoded as <b>${s.decoded}</b> in ${pct(s.rate, 0)} of windows</div>`).join("")
+    ? r.substitutions.map((s) => `<div>${s.instructed}: decoded as <b>${s.decoded}</b> in ${pct(s.rate, 0)} of windows</div>`).join("")
     : "No systematic substitutions (≥ 10 %).";
   $("#cmimg").src = r.confusion_png;
   renderGestureTable(r);
@@ -109,7 +116,7 @@ function renderSummary(r, ref) {
       `Healthy reference for this movement: ${fmt(weak.norm_mean, 0)}/100`),
     card(fat.length ? "warn" : "", "Fatigue detected", fat.length ? `<b>${fat.length}</b> movement${fat.length > 1 ? "s" : ""}` : "None",
       fat.length ? fat.map((g) => g.name).join(", ") + ": muscle signal weakened on the repeat attempt" : "Muscle signal held steady across repeat attempts"),
-    card(comp ? "warn" : "", "Compensation", comp ? `Trying <b>${comp.instructed.toLowerCase()}</b> → does <b>${comp.decoded.toLowerCase()}</b> ${fmt(comp.rate * 100, 0)}% of the time` : "None found",
+    card(comp ? "warn" : "", "Compensation", comp ? `${comp.instructed} produces <b>${comp.decoded.toLowerCase()}</b> in <b>${fmt(comp.rate * 100, 0)}%</b> of windows` : "None found",
       comp ? "The muscles recruited look like a different movement" : "Each movement uses its own muscle pattern"),
     card(r.overall_score < ref - 10 ? "warn" : "", "Overall motor control", `<b>${fmt(r.overall_score, 0)}</b> vs. healthy <b>${fmt(ref, 0)}</b>`,
       "0–100: how clearly each attempted movement shows up in the muscle signal"),
@@ -122,7 +129,7 @@ function renderDecodeOnly(r) {
   $("#summary").innerHTML = "";
   $("#kpis").innerHTML = kpi("Windows decoded", r.n_windows, "unlabelled upload") + kpi("Mean confidence", fmt(r.mean_confidence, 0) + "%", "max class probability");
   $("#flags").innerHTML = r.flags.map((f) => `<li>${f}</li>`).join("");
-  $("#subs").innerHTML = Object.entries(r.decoded_counts).map(([k, v]) => `<div class="mono">${k}: ${v} windows</div>`).join("");
+  $("#subs").innerHTML = Object.entries(r.decoded_counts).map(([k, v]) => `<div>${k}: ${v} windows</div>`).join("");
   ["#gtable", "#scorechart", "#radars", "#timeline"].forEach((s) => ($(s).innerHTML = ""));
   $("#cmimg").removeAttribute("src");
 }
@@ -139,7 +146,7 @@ function renderGestureTable(r) {
       <td style="color:${g.gesture !== 1 && g.synergy < 0.85 ? "var(--warn)" : "inherit"}">${g.gesture === 1 ? '<span class="muted" title="baseline: no voluntary synergy">n/a</span>' : fmt(g.synergy, 3)}</td>
       <td style="color:${g.rms_change <= -0.15 ? "var(--warn)" : "inherit"}">${sgn(g.rms_change * 100)}%</td>
       <td style="color:${g.mdf_change <= -0.08 ? "var(--warn)" : "inherit"}">${sgn(g.mdf_change * 100)}%</td>
-      <td>${g.fatigue ? '<span class="pill warn">FLAG</span>' : '<span class="pill ok">—</span>'}</td>
+      <td>${g.fatigue ? '<span class="pill warn">Yes</span>' : '<span class="muted">No</span>'}</td>
       <td>${g.decoded_as}</td></tr>`;
   });
   $("#gtable").innerHTML = `<tr><th>Gesture</th><th>Control score [95% CI]</th><th>Per attempt</th><th>Reference μ ± σ</th><th>z</th><th>Pctl</th><th>Synergy</th><th>ΔRMS</th><th>ΔMDF</th><th>Fatigue</th><th>Decoded as</th></tr>` + rows.join("");
@@ -149,18 +156,18 @@ function renderScoreChart(r) {
   const L = 36, T = 10, W = 470, H = 200, n = r.gestures.length, bw = W / n;
   const y = (v) => T + H - (v / 100) * H;
   [0, 25, 50, 75, 100].forEach((v) => {
-    svg("line", { x1: L, x2: L + W, y1: y(v), y2: y(v), stroke: "#1f3247" }, s);
+    svg("line", { x1: L, x2: L + W, y1: y(v), y2: y(v), stroke: GRID }, s);
     svg("text", { x: L - 6, y: y(v) + 3, "text-anchor": "end" }, s).textContent = v;
   });
   r.gestures.forEach((g, i) => {
     const cx = L + bw * i + bw / 2;
-    svg("rect", { x: cx - bw * 0.36, width: bw * 0.72, y: y(Math.min(100, g.norm_mean + g.norm_sd)), height: Math.max(0, y(Math.max(0, g.norm_mean - g.norm_sd)) - y(Math.min(100, g.norm_mean + g.norm_sd))), fill: "rgba(90,169,255,.16)", stroke: "rgba(90,169,255,.5)", "stroke-dasharray": "3 2" }, s);
-    svg("line", { x1: cx - bw * 0.36, x2: cx + bw * 0.36, y1: y(g.norm_mean), y2: y(g.norm_mean), stroke: "#5aa9ff", "stroke-width": 1.5 }, s);
-    svg("rect", { x: cx - bw * 0.14, width: bw * 0.28, y: y(g.control_score), height: H + T - y(g.control_score), fill: g.z < -1 ? "#f2b84b" : "#3ec9b4", rx: 2 }, s);
-    svg("line", { x1: cx, x2: cx, y1: y(g.ci95[0]), y2: y(g.ci95[1]), stroke: "#dbe7f3", "stroke-width": 1.5 }, s);
-    [g.ci95[0], g.ci95[1]].forEach((v) => svg("line", { x1: cx - 4, x2: cx + 4, y1: y(v), y2: y(v), stroke: "#dbe7f3" }, s));
+    svg("rect", { x: cx - bw * 0.36, width: bw * 0.72, y: y(Math.min(100, g.norm_mean + g.norm_sd)), height: Math.max(0, y(Math.max(0, g.norm_mean - g.norm_sd)) - y(Math.min(100, g.norm_mean + g.norm_sd))), fill: "rgba(95,107,122,.10)", stroke: "#8a94a1", "stroke-dasharray": "3 2" }, s);
+    svg("line", { x1: cx - bw * 0.36, x2: cx + bw * 0.36, y1: y(g.norm_mean), y2: y(g.norm_mean), stroke: MUTED, "stroke-width": 1.5 }, s);
+    svg("rect", { x: cx - bw * 0.14, width: bw * 0.28, y: y(g.control_score), height: H + T - y(g.control_score), fill: g.z < -1 ? WARN : ACC }, s);
+    svg("line", { x1: cx, x2: cx, y1: y(g.ci95[0]), y2: y(g.ci95[1]), stroke: INK, "stroke-width": 1.5 }, s);
+    [g.ci95[0], g.ci95[1]].forEach((v) => svg("line", { x1: cx - 4, x2: cx + 4, y1: y(v), y2: y(v), stroke: INK }, s));
     svg("text", { x: cx, y: T + H + 16, "text-anchor": "middle" }, s).textContent = SHORT[g.gesture];
-    svg("text", { x: cx, y: T + H + 30, "text-anchor": "middle", fill: g.z < -1 ? "#f2b84b" : "#7f95ab" }, s).textContent = "z " + sgn(g.z, 1);
+    svg("text", { x: cx, y: T + H + 30, "text-anchor": "middle", fill: g.z < -1 ? WARN : MUTED }, s).textContent = "z " + sgn(g.z, 1);
   });
 }
 function radar(values, template, size = 120) {
@@ -168,14 +175,14 @@ function radar(values, template, size = 120) {
   s.setAttribute("viewBox", `0 0 ${size} ${size}`);
   const c = size / 2, R = size / 2 - 14;
   const pt = (v, k) => [c + R * v * Math.sin((k / 8) * 2 * Math.PI), c - R * v * Math.cos((k / 8) * 2 * Math.PI)];
-  [0.5, 1].forEach((f) => svg("polygon", { points: [...Array(8).keys()].map((k) => pt(f, k).join(",")).join(" "), fill: "none", stroke: "#1f3247" }, s));
+  [0.5, 1].forEach((f) => svg("polygon", { points: [...Array(8).keys()].map((k) => pt(f, k).join(",")).join(" "), fill: "none", stroke: GRID }, s));
   for (let k = 0; k < 8; k++) {
     const [x, y] = pt(1.13, k);
     svg("text", { x, y: y + 3, "text-anchor": "middle", "font-size": 8 }, s).textContent = k + 1;
   }
   const norm = (a) => { const m = Math.max(...a); return a.map((v) => v / (m || 1)); };
-  svg("polygon", { points: norm(template).map((v, k) => pt(v, k).join(",")).join(" "), fill: "none", stroke: "#5aa9ff", "stroke-dasharray": "3 2" }, s);
-  svg("polygon", { points: norm(values).map((v, k) => pt(v, k).join(",")).join(" "), fill: "rgba(62,201,180,.25)", stroke: "#3ec9b4", "stroke-width": 1.5 }, s);
+  svg("polygon", { points: norm(template).map((v, k) => pt(v, k).join(",")).join(" "), fill: "none", stroke: MUTED, "stroke-dasharray": "3 2" }, s);
+  svg("polygon", { points: norm(values).map((v, k) => pt(v, k).join(",")).join(" "), fill: "rgba(31,78,121,.14)", stroke: ACC, "stroke-width": 1.5 }, s);
   return s;
 }
 function renderRadars(r) {
@@ -192,7 +199,7 @@ function renderRadars(r) {
 function renderTimeline(r) {
   $("#timeline").innerHTML = r.attempts.map((a) =>
     `<div class="tl" title="${SHORT[a.gesture]} attempt ${a.index} · t=${fmt(a.t_start)}–${fmt(a.t_end)} s · score ${fmt(a.control_score, 0)} · RMS ${fmt(a.rms, 1)} · MDF ${fmt(a.mdf, 0)} Hz"
-      style="height:${Math.max(4, a.control_score)}%;background:${GCOL[a.gesture]};opacity:${0.45 + a.control_score / 180}"><span>${SHORT[a.gesture]}</span></div>`).join("");
+      style="height:${Math.max(4, a.control_score)}%;background:${GCOL[a.gesture]}"><span>${SHORT[a.gesture]}</span></div>`).join("");
 }
 
 // ---------------------------------------------------------------- progress
@@ -207,15 +214,15 @@ async function loadProgress() {
   const L = 36, T = 14, W = 660, H = 210, n = p.gestures.length, bw = W / n;
   const y = (v) => T + H - (v / 100) * H;
   [0, 25, 50, 75, 100].forEach((v) => {
-    svg("line", { x1: L, x2: L + W, y1: y(v), y2: y(v), stroke: "#1f3247" }, s);
+    svg("line", { x1: L, x2: L + W, y1: y(v), y2: y(v), stroke: GRID }, s);
     svg("text", { x: L - 6, y: y(v) + 3, "text-anchor": "end" }, s).textContent = v;
   });
   p.gestures.forEach((g, i) => {
     const x0 = L + bw * i + bw * 0.2;
-    svg("rect", { x: x0, width: bw * 0.28, y: y(g.s1), height: T + H - y(g.s1), fill: "#5f7b96", rx: 2 }, s);
-    svg("rect", { x: x0 + bw * 0.31, width: bw * 0.28, y: y(g.s2), height: T + H - y(g.s2), fill: "#3ec9b4", rx: 2 }, s);
+    svg("rect", { x: x0, width: bw * 0.28, y: y(g.s1), height: T + H - y(g.s1), fill: "#a9b4c2" }, s);
+    svg("rect", { x: x0 + bw * 0.31, width: bw * 0.28, y: y(g.s2), height: T + H - y(g.s2), fill: ACC }, s);
     svg("text", { x: x0 + bw * 0.3, y: T + H + 16, "text-anchor": "middle" }, s).textContent = g.name;
-    svg("text", { x: x0 + bw * 0.3, y: Math.min(y(g.s1), y(g.s2)) - 5, "text-anchor": "middle", fill: g.delta >= 0 ? "#3ec9b4" : "#ff6b6b" }, s).textContent = sgn(g.delta, 1);
+    svg("text", { x: x0 + bw * 0.3, y: Math.min(y(g.s1), y(g.s2)) - 5, "text-anchor": "middle", fill: g.delta >= 0 ? ACC : BAD }, s).textContent = sgn(g.delta, 1);
   });
   $("#progtable").innerHTML = `<tr><th>Gesture</th><th>Session 1</th><th>Session 2</th><th>Δ score</th><th>Cliff's δ</th><th>Effect</th><th>p (MWU)</th></tr>` +
     p.gestures.map((g) => `<tr><td>${g.name}</td><td>${fmt(g.s1)}</td><td>${fmt(g.s2)}</td>
@@ -251,8 +258,8 @@ function renderValidation() {
   }
   const card = (title, m, sub) => `<div class="card"><h2>${title}</h2>
     <div class="metric">${pct(m.accuracy)} <small>accuracy [${pct(m.accuracy_ci95[0])}–${pct(m.accuracy_ci95[1])}]</small></div>
-    <div class="mono">macro-F1 ${fmt(m.macro_f1, 3)} [${fmt(m.macro_f1_ci95[0], 3)}–${fmt(m.macro_f1_ci95[1], 3)}] · ECE ${fmt(m.ece, 3)} · ${m.n_windows} windows</div>
-    ${m.attempt_accuracy ? `<div class="mono">attempt-level accuracy ${pct(m.attempt_accuracy)} (${m.n_attempts} attempts)</div>` : ""}
+    <div class="muted">Macro-F1 ${fmt(m.macro_f1, 3)} [${fmt(m.macro_f1_ci95[0], 3)}–${fmt(m.macro_f1_ci95[1], 3)}] · ECE ${fmt(m.ece, 3)} · ${m.n_windows} windows</div>
+    ${m.attempt_accuracy ? `<div class="muted">Attempt-level accuracy ${pct(m.attempt_accuracy)} (${m.n_attempts} attempts)</div>` : ""}
     <p class="note">${sub}</p></div>`;
   $("#valcards").innerHTML =
     card("Random 80/20 window split", META.random_split, "Same subjects in train and test, and overlapping windows can sit on both sides of the split. This estimates within-person performance.") +
@@ -260,21 +267,21 @@ function renderValidation() {
   // reliability diagram
   const s = $("#reliab"), L = 40, T = 10, S = 240;
   const X = (v) => L + v * S, Y = (v) => T + S - v * S;
-  svg("rect", { x: L, y: T, width: S, height: S, fill: "none", stroke: "#1f3247" }, s);
-  svg("line", { x1: X(0), y1: Y(0), x2: X(1), y2: Y(1), stroke: "#7f95ab", "stroke-dasharray": "4 3" }, s);
+  svg("rect", { x: L, y: T, width: S, height: S, fill: "none", stroke: GRID }, s);
+  svg("line", { x1: X(0), y1: Y(0), x2: X(1), y2: Y(1), stroke: MUTED, "stroke-dasharray": "4 3" }, s);
   [0, 0.5, 1].forEach((v) => { svg("text", { x: X(v), y: T + S + 14, "text-anchor": "middle" }, s).textContent = v; svg("text", { x: L - 6, y: Y(v) + 3, "text-anchor": "end" }, s).textContent = v; });
   svg("text", { x: L + S / 2, y: T + S + 30, "text-anchor": "middle" }, s).textContent = "predicted confidence";
   svg("text", { x: 10, y: T + S / 2, transform: `rotate(-90 10 ${T + S / 2})`, "text-anchor": "middle" }, s).textContent = "observed accuracy";
   const curve = META.subject_heldout.reliability;
-  svg("polyline", { points: curve.map((c) => `${X(c[0])},${Y(c[1])}`).join(" "), fill: "none", stroke: "#3ec9b4", "stroke-width": 2 }, s);
-  curve.forEach((c) => svg("circle", { cx: X(c[0]), cy: Y(c[1]), r: 2 + Math.sqrt(c[2]) / 6, fill: "#3ec9b4", opacity: 0.7 }, s));
+  svg("polyline", { points: curve.map((c) => `${X(c[0])},${Y(c[1])}`).join(" "), fill: "none", stroke: ACC, "stroke-width": 2 }, s);
+  curve.forEach((c) => svg("circle", { cx: X(c[0]), cy: Y(c[1]), r: 2 + Math.sqrt(c[2]) / 6, fill: ACC, opacity: 0.7 }, s));
   $("#ecenote").textContent = `Expected calibration error on unseen subjects: ${fmt(META.subject_heldout.ece, 3)}. A low ECE means the decoder's probabilities can be read as decodability, which is what justifies the 0–100 control score.`;
   // feature importance heatmap
   const fi = META.feature_importance, mx = Math.max(...Object.values(fi));
   let h = `<div class="fimp"><div></div>${[...Array(8).keys()].map((k) => `<div>ch${k + 1}</div>`).join("")}`;
   ["RMS", "WL", "ZCR"].forEach((f) => {
     h += `<div style="text-align:left">${f}</div>`;
-    for (let k = 1; k <= 8; k++) { const v = fi[`${f}_ch${k}`]; h += `<div title="${f} ch${k}: ${v.toFixed(4)}" style="background:rgba(62,201,180,${(v / mx).toFixed(2)});color:${v / mx > 0.55 ? "#04211c" : "inherit"}">${(v * 100).toFixed(1)}</div>`; }
+    for (let k = 1; k <= 8; k++) { const v = fi[`${f}_ch${k}`]; h += `<div title="${f} ch${k}: ${v.toFixed(4)}" style="background:rgba(31,78,121,${(0.08 + 0.92 * v / mx).toFixed(2)});color:${v / mx > 0.55 ? "#fff" : "inherit"}">${(v * 100).toFixed(1)}</div>`; }
   });
   $("#fimp").innerHTML = h + "</div>";
   $("#persub").innerHTML = Object.entries(META.subject_heldout.per_subject_accuracy).map(([k, v]) =>
@@ -299,8 +306,8 @@ function push(raw, t, p) {
 }
 function draw() {
   const W = canvas.width, H = canvas.height, lane = (H - 40) / 8;
-  ctx.fillStyle = "#060b11"; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = "rgba(90,169,255,.07)";
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "#eef0f3";
   for (let s = 0; s <= 5; s++) { const x = (s / 5) * W; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H - 40); ctx.stroke(); }
   // shared auto-gain (keeps relative amplitude between electrodes visible)
   let gmax = 0;
@@ -308,8 +315,8 @@ function draw() {
   gain = Math.max(gain * 0.97, gmax, 3);
   for (let c = 0; c < 8; c++) {
     const mid = lane * c + lane / 2;
-    ctx.fillStyle = "#7f95ab"; ctx.font = "10px IBM Plex Mono"; ctx.fillText("ch" + (c + 1), 4, mid - lane / 2 + 12);
-    ctx.strokeStyle = `hsl(${168 + c * 9},65%,${58 - c * 2}%)`; ctx.lineWidth = 1; ctx.beginPath();
+    ctx.fillStyle = MUTED; ctx.font = "11px IBM Plex Sans"; ctx.fillText("ch" + (c + 1), 4, mid - lane / 2 + 12);
+    ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath();
     const b = bufs[c];
     for (let i = 0; i < BUF; i++) {
       const x = (i / BUF) * W, y = mid - (b[i] / gain) * (lane / 2 - 2);
@@ -324,21 +331,21 @@ function draw() {
     if (labT[i]) { ctx.fillStyle = GCOL[labT[i]]; ctx.fillRect(x, y0, w, 12); }
     if (labP[i]) { ctx.fillStyle = GCOL[labP[i]]; ctx.globalAlpha = 0.85; ctx.fillRect(x, y0 + 16, w, 12); ctx.globalAlpha = 1; }
   }
-  ctx.fillStyle = "#dbe7f3"; ctx.font = "9px IBM Plex Mono";
-  ctx.fillText("INSTRUCTED", W - 70, y0 + 9); ctx.fillText("DECODED", W - 70, y0 + 25);
+  ctx.fillStyle = INK; ctx.font = "10px IBM Plex Sans";
+  ctx.fillStyle = "#5f6b7a"; ctx.fillText("Instructed", W - 62, y0 + 9); ctx.fillText("Decoded", W - 62, y0 + 25);
 }
 draw();
 
 function stopStream() {
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
-  $("#play").textContent = "▶ Stream session";
+  $("#play").textContent = "Start playback";
 }
 $("#play").onclick = () => {
   if (ws) return stopStream();
   resetBuffers();
   const proto = location.protocol === "https:" ? "wss" : "ws";
   ws = new WebSocket(`${proto}://${location.host}/ws/stream/${PID}/${SERIES}?speed=${$("#speed").value}`);
-  $("#play").textContent = "■ Stop";
+  $("#play").textContent = "Stop playback";
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.type === "end") return stopStream();
@@ -350,7 +357,7 @@ $("#play").onclick = () => {
     if (m.true) { agree[1]++; if (m.true === m.pred) agree[0]++; }
     $("#agree").textContent = agree[1] ? `running agreement ${pct(agree[0] / agree[1], 0)} (${agree[1]} labelled windows)` : "";
     $("#predlabel").textContent = META.gestures[m.pred];
-    $("#predlabel").style.color = GCOL[m.pred];
+    
     $("#predconf").textContent = pct(m.conf, 0);
     $("#probbars").innerHTML = Object.entries(m.proba).map(([c, v]) =>
       `<div class="pb ${+c === m.pred ? "top" : ""}"><span>${META.gestures[c]}</span><div class="bar"><i style="width:${v * 100}%"></i></div><span class="n">${(v * 100).toFixed(0)}</span></div>`).join("");
@@ -384,13 +391,13 @@ function pose(g) {
   $("#sideg").style.transform = s.hand;
   $("#sidefingers").style.transform = s.fing;
   $("#sidearrow").setAttribute("d", s.arrow);
-  document.querySelectorAll(".sidefinger,#handside .palm").forEach((e) => (e.style.stroke = GCOL[g]));
+  
   const p = POSES[g] || POSES[1];
   $("#handg").style.transform = p.hand;
   document.querySelectorAll(".finger").forEach((f) => (f.style.transform = p.finger));
   $("#thumb").style.transform = p.thumb;
   $("#motionarrow").setAttribute("d", p.arrow);
-  document.querySelectorAll(".palm,.finger rect,#thumb rect").forEach((e) => (e.style.stroke = GCOL[g]));
+  
 }
 function ring(rms) {
   const s = $("#ring"); s.innerHTML = "";
@@ -400,12 +407,12 @@ function ring(rms) {
     const a0 = ((k - 0.45) / 8) * 2 * Math.PI - Math.PI / 2, a1 = ((k + 0.45) / 8) * 2 * Math.PI - Math.PI / 2;
     const v = rms[k] / rmsMax, r = r0 + (r1 - r0) * v;
     const P = (rad, a) => `${c + rad * Math.cos(a)},${c + rad * Math.sin(a)}`;
-    svg("path", { d: `M${P(r0, a0)} L${P(r, a0)} A${r} ${r} 0 0 1 ${P(r, a1)} L${P(r0, a1)} A${r0} ${r0} 0 0 0 ${P(r0, a0)}Z`, fill: `rgba(62,201,180,${0.2 + 0.8 * v})` }, s);
-    svg("path", { d: `M${P(r0, a0)} L${P(r1, a0)} A${r1} ${r1} 0 0 1 ${P(r1, a1)} L${P(r0, a1)}Z`, fill: "none", stroke: "#1f3247" }, s);
+    svg("path", { d: `M${P(r0, a0)} L${P(r, a0)} A${r} ${r} 0 0 1 ${P(r, a1)} L${P(r0, a1)} A${r0} ${r0} 0 0 0 ${P(r0, a0)}Z`, fill: `rgba(31,78,121,${0.1 + 0.85 * v})` }, s);
+    svg("path", { d: `M${P(r0, a0)} L${P(r1, a0)} A${r1} ${r1} 0 0 1 ${P(r1, a1)} L${P(r0, a1)}Z`, fill: "none", stroke: GRID }, s);
     const [tx, ty] = P(r1 + 8, (a0 + a1) / 2).split(",");
     svg("text", { x: tx, y: +ty + 3, "text-anchor": "middle", "font-size": 9 }, s).textContent = k + 1;
   }
-  svg("circle", { cx: c, cy: c, r: r0 - 4, fill: "#142233", stroke: "#1f3247" }, s);
+  svg("circle", { cx: c, cy: c, r: r0 - 4, fill: "#f4f5f7", stroke: GRID }, s);
 }
 ring(new Array(8).fill(0));
 pose(1);

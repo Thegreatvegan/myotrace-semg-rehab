@@ -5,17 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MyoTrace · sEMG Rehabilitation Analytics</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css?v=3">
 </head>
 <body>
 <header>
   <div class="brand">
-    <svg viewBox="0 0 40 24" class="logo"><polyline points="0,12 8,12 11,3 15,21 19,6 22,16 25,12 40,12" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-    <div>
-      <h1>MyoTrace</h1>
-      <div class="sub">Surface-EMG motor-control analytics for upper-limb rehabilitation</div>
-    </div>
+    <h1>MyoTrace</h1>
+    <div class="sub">Surface-EMG motor-control assessment · upper-limb rehabilitation</div>
   </div>
   <div class="controls">
     <label>Patient
@@ -30,7 +27,8 @@
     </label>
   </div>
 </header>
-<div class="ruo">RESEARCH USE ONLY · Clinical decision-support prototype · Not a diagnostic device · Data from healthy subjects (UCI) · Model trained on 30 subjects; demo patients are 6 subjects the model has never seen</div>
+<div class="recbar" id="recbar"></div>
+<div class="ruo"><b>For research use only.</b> Not a diagnostic device. Data are from healthy adult subjects (UCI EMG for Gestures). The decoder was trained on 30 subjects; demo patients are 6 subjects it has never seen.</div>
 
 <nav id="tabs">
   <button data-tab="report" class="active">Session report</button>
@@ -44,16 +42,19 @@
 <!-- ============ REPORT ============ -->
 <section id="report" class="tab active">
   <div class="summary" id="summary"></div>
-  <div class="card">
-    <h2>Automated findings</h2>
-    <ul id="flags" class="flags"></ul>
-  </div>
-  <div class="card">
-    <h2>Attempt timeline: bar height = control score for each attempt</h2>
-    <div id="timeline" class="timeline"></div>
+  <div class="grid2">
+    <div class="card">
+      <h2>Findings</h2>
+      <ul id="flags" class="flags"></ul>
+    </div>
+    <div class="card">
+      <h2><span class="fig">Fig. 1</span> Control score per attempt, in recording order</h2>
+      <div id="timeline" class="timeline"></div>
+      <p class="note">Bar height is the control score (0–100) for each attempt; colour identifies the instructed movement.</p>
+    </div>
   </div>
   <details class="detail">
-  <summary>Clinical detail: reference z-scores, per-gesture table, muscle patterns, confusion matrix</summary>
+  <summary>Clinical detail <span>· reference z-scores, per-movement table, muscle-activation patterns, confusion matrix</span></summary>
   <div class="kpis" id="kpis"></div>
   <div class="grid2">
     <div class="card">
@@ -61,24 +62,24 @@
       <div id="subs" class="muted"></div>
     </div>
     <div class="card">
-      <h2>Control score vs. reference cohort</h2>
+      <h2><span class="fig">Fig. 2</span> Control score versus reference cohort</h2>
       <div class="legend"><span class="sw patient"></span>Patient (95% CI) <span class="sw band"></span>Reference mean ± 1 SD (n = 30, out-of-fold)</div>
       <svg id="scorechart" viewBox="0 0 520 250"></svg>
     </div>
   </div>
   <div class="card">
-    <h2>Per-gesture motor-control profile</h2>
+    <h2><span class="fig">Table 1</span> Per-movement motor-control profile</h2>
     <div class="tablewrap"><table id="gtable"></table></div>
     <p class="note">Control score = mean Random-Forest probability of the instructed gesture across that gesture's 200 ms windows (0–100). z / percentile are relative to out-of-fold scores of the 30-subject reference cohort. Synergy = cosine similarity of the 8-channel RMS activation vector to the cohort template (1.00 = identical spatial recruitment). ΔRMS / ΔMDF compare the last attempt with the first: amplitude loss and median-frequency downshift are markers of neuromuscular fatigue.</p>
   </div>
   <div class="grid2">
     <div class="card">
-      <h2>Spatial muscle-activation patterns</h2>
+      <h2><span class="fig">Fig. 3</span> Spatial muscle-activation patterns</h2>
       <div class="legend"><span class="sw patient"></span>Patient <span class="sw tmpl"></span>Cohort template · 8 electrodes around the forearm</div>
       <div id="radars" class="radars"></div>
     </div>
     <div class="card">
-      <h2>Decoding confusion matrix (this session)</h2>
+      <h2><span class="fig">Fig. 4</span> Decoding confusion matrix, this session</h2>
       <img id="cmimg" class="cm" alt="confusion matrix">
     </div>
   </div>
@@ -88,22 +89,19 @@
 <!-- ============ LIVE ============ -->
 <section id="live" class="tab">
   <div class="livebar">
-    <button id="play" class="btn primary">▶ Stream session</button>
+    <button id="play" class="btn primary">Start playback</button>
     <label>Speed <select id="speed"><option>1</option><option>2</option><option>4</option></select>× real time</label>
-    <span id="clock" class="mono">t = 0.0 s</span>
-    <span id="agree" class="mono muted"></span>
+    <span id="clock">t = 0.0 s</span>
+    <span id="agree" class="muted"></span>
   </div>
   <div class="livegrid">
     <div class="card">
-      <h2>8-channel sEMG (MYO armband, display decimated to 250 Hz)</h2>
+      <h2>Raw sEMG, 8 channels <span class="muted" style="font-weight:400">· MYO armband · 5 s window · display decimated to 250 Hz</span></h2>
       <canvas id="traces" width="900" height="460"></canvas>
     </div>
     <div class="card handcard">
       <div class="instructed">Instructed: <b id="truelabel">—</b></div>
       <svg id="hand" viewBox="0 0 200 270">
-        <defs>
-          <linearGradient id="skin" x1="0" x2="1"><stop offset="0" stop-color="#2b4a63"/><stop offset="1" stop-color="#1d3346"/></linearGradient>
-        </defs>
         <rect x="72" y="200" width="56" height="70" rx="10" class="arm"/>
         <g id="handg">
           <rect x="66" y="118" width="68" height="86" rx="18" class="palm"/>
@@ -114,23 +112,23 @@
           <g id="thumb" style="transform-origin:70px 180px"><rect x="40" y="128" width="15" height="56" rx="7.5" transform="rotate(-28 47 156)"/></g>
         </g>
         <path id="motionarrow" d="" class="arrow"/>
-        <text x="100" y="14" text-anchor="middle">TOP VIEW · radial / ulnar</text>
+        <text x="100" y="14" text-anchor="middle">Dorsal view (radial / ulnar)</text>
       </svg>
       <svg id="handside" viewBox="0 0 220 270">
-        <text x="110" y="14" text-anchor="middle">SIDE VIEW · flexion / extension</text>
+        <text x="110" y="14" text-anchor="middle">Lateral view (flexion / extension)</text>
         <rect x="0" y="122" width="92" height="40" rx="12" class="arm"/>
         <text x="40" y="186" text-anchor="middle">forearm</text>
         <g id="sideg" style="transform-origin:90px 142px">
           <rect x="84" y="124" width="62" height="36" rx="14" class="palm"/>
           <g id="sidefingers" style="transform-origin:140px 142px"><rect x="136" y="128" width="58" height="22" rx="11" class="sidefinger"/></g>
           <rect x="112" y="116" width="34" height="13" rx="6.5" class="sidefinger" transform="rotate(-12 112 122)"/>
-          <text x="118" y="176" text-anchor="middle" class="palmlbl">palm ↓</text>
+          <text x="118" y="176" text-anchor="middle" class="palmlbl">palmar side</text>
         </g>
         <path id="sidearrow" d="" class="arrow"/>
       </svg>
       <div class="pred"><span id="predlabel">—</span><span id="predconf" class="mono"></span></div>
       <div id="probbars" class="probbars"></div>
-      <h3>Electrode activation (RMS)</h3>
+      <h3>Electrode activation (RMS, 8 sites around the forearm)</h3>
       <svg id="ring" viewBox="0 0 160 160"></svg>
     </div>
   </div>
@@ -139,13 +137,13 @@
 <!-- ============ PROGRESS ============ -->
 <section id="progress" class="tab">
   <div class="card">
-    <ul class="flags"><li><b>Method demo:</b> both sessions recorded from a healthy subject on the same visit, not real recovery data.</li></ul>
-    <h2 style="margin-top:12px">Session 1 → Session 2: change in control score</h2>
+    <div class="callout"><b>Method demo:</b> both sessions recorded from a healthy subject on the same visit, not real recovery data.</div>
+    <h2><span class="fig">Fig. 5</span> Control score by movement, session 1 versus session 2</h2>
     <div class="legend"><span class="sw s1"></span>Session 1 <span class="sw s2"></span>Session 2</div>
     <svg id="progchart" viewBox="0 0 720 280"></svg>
   </div>
   <div class="card">
-    <h2>Statistical comparison</h2>
+    <h2><span class="fig">Table 2</span> Session comparison</h2>
     <div class="tablewrap"><table id="progtable"></table></div>
     <p class="note">Two-sided Mann–Whitney U on window-level intended-class probabilities; effect size is Cliff's δ (|δ| &lt; 0.147 negligible, &lt; 0.33 small, &lt; 0.474 medium, otherwise large; Romano et al. 2006). Overlapping windows are not independent, so p-values are optimistic; read effect size first.</p>
   </div>
@@ -154,19 +152,19 @@
 <!-- ============ VALIDATION ============ -->
 <section id="validation" class="tab">
   <div class="card">
-    <h2>Accuracy at a glance</h2>
+    <h2>Decoder accuracy under four evaluation protocols</h2>
     <div class="acc4" id="accglance"></div>
     <p class="note"><b>Why the numbers differ:</b> random splits put the same person's data in both train and test, which inflates accuracy. Only the held-out-subject numbers show how the model does on a new patient.</p>
   </div>
   <div class="card" id="calcard"></div>
   <div class="grid2" id="valcards"></div>
   <div class="grid2">
-    <div class="card"><h2>Confusion matrix · random 80/20 (paper protocol)</h2><img src="/figures/cm_random_80_20.png" class="cm light" alt=""></div>
-    <div class="card"><h2>Confusion matrix · 6 unseen subjects</h2><img src="/figures/cm_subject_heldout.png" class="cm light" alt=""></div>
+    <div class="card"><h2><span class="fig">Fig. 6</span> Confusion matrix, random 80/20 split</h2><img src="/figures/cm_random_80_20.png" class="cm" alt="Confusion matrix for the random 80/20 split"></div>
+    <div class="card"><h2><span class="fig">Fig. 7</span> Confusion matrix, 6 held-out subjects</h2><img src="/figures/cm_subject_heldout.png" class="cm" alt="Confusion matrix for held-out subjects"></div>
   </div>
   <div class="grid2">
-    <div class="card"><h2>Reliability diagram (calibration of the control score)</h2><svg id="reliab" viewBox="0 0 320 300"></svg><p class="note" id="ecenote"></p></div>
-    <div class="card"><h2>Feature importance (Gini, subject-held-out model)</h2><div id="fimp"></div><h3>Per-subject accuracy (unseen)</h3><div id="persub"></div></div>
+    <div class="card"><h2><span class="fig">Fig. 8</span> Reliability diagram of the control score</h2><svg id="reliab" viewBox="0 0 320 300"></svg><p class="note" id="ecenote"></p></div>
+    <div class="card"><h2><span class="fig">Fig. 9</span> Feature importance (mean decrease in Gini impurity, %)</h2><div id="fimp"></div><h3>Accuracy per held-out subject</h3><div id="persub"></div></div>
   </div>
 </section>
 
@@ -207,7 +205,7 @@
   </div>
 </section>
 </main>
-<footer class="muted">MyoTrace · SacHacks 2026 · "Prescribing Innovation"</footer>
-<script src="/static/app.js"></script>
+<footer>MyoTrace research build · Decoder: Tallapragada &amp; Sagare, WJARR 2024 · Data: UCI EMG for Gestures (Lobov et al., 2019)</footer>
+<script src="/static/app.js?v=3"></script>
 </body>
 </html>

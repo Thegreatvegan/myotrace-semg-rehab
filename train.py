@@ -110,16 +110,15 @@ def evaluate(name, model, X, y, groups=None, attempts=None):
 def plot_cm(cm, title, path):
     cmn = cm / cm.sum(1, keepdims=True).clip(min=1)
     fig, ax = plt.subplots(figsize=(5.4, 4.6), dpi=130)
-    im = ax.imshow(cmn, cmap="viridis", vmin=0, vmax=1)
+    im = ax.imshow(cmn, cmap="Blues", vmin=0, vmax=1)
     ax.set_xticks(range(len(LABELS)), LABELS, rotation=40, ha="right", fontsize=8)
     ax.set_yticks(range(len(LABELS)), LABELS, fontsize=8)
     for i in range(len(LABELS)):
         for j in range(len(LABELS)):
             ax.text(j, i, f"{cmn[i, j]:.2f}", ha="center", va="center", fontsize=7,
-                    color="black" if cmn[i, j] > 0.6 else "white")
+                    color="white" if cmn[i, j] > 0.55 else "#1b2430")
     ax.set_xlabel("Predicted")
     ax.set_ylabel("True")
-    ax.set_title(title, fontsize=10)
     fig.colorbar(im, ax=ax, fraction=0.046)
     fig.tight_layout()
     fig.savefig(path)

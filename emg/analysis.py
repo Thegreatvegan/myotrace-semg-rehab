@@ -39,20 +39,21 @@ def _cm_png(cm) -> str:
     labels = [GESTURES[c] for c in CLASSES]
     cmn = cm / cm.sum(1, keepdims=True).clip(min=1)
     fig, ax = plt.subplots(figsize=(4.8, 4.0), dpi=120)
-    fig.patch.set_alpha(0)
-    ax.imshow(cmn, cmap="viridis", vmin=0, vmax=1)
-    ax.set_xticks(range(6), labels, rotation=40, ha="right", fontsize=7, color="#9fb3c8")
-    ax.set_yticks(range(6), labels, fontsize=7, color="#9fb3c8")
+    ax.imshow(cmn, cmap="Blues", vmin=0, vmax=1)
+    ax.set_xticks(range(6), labels, rotation=40, ha="right", fontsize=7, color="#1b2430")
+    ax.set_yticks(range(6), labels, fontsize=7, color="#1b2430")
     for i in range(6):
         for j in range(6):
             if cm[i, j]:
                 ax.text(j, i, f"{cmn[i, j]:.2f}", ha="center", va="center", fontsize=6.5,
-                        color="black" if cmn[i, j] > 0.6 else "white")
-    ax.set_xlabel("Decoded gesture", fontsize=8, color="#9fb3c8")
-    ax.set_ylabel("Instructed gesture", fontsize=8, color="#9fb3c8")
+                        color="white" if cmn[i, j] > 0.55 else "#1b2430")
+    ax.set_xlabel("Decoded gesture", fontsize=8, color="#1b2430")
+    ax.set_ylabel("Instructed gesture", fontsize=8, color="#1b2430")
     fig.tight_layout()
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", transparent=True)
+    for sp in ax.spines.values():
+        sp.set_color("#8a94a1")
+    fig.savefig(buf, format="png", facecolor="white")
     plt.close(fig)
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
