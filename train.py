@@ -1,0 +1,178 @@
+"""Train + evaluate the Random Forest exactly as in Tallapragada & Sagare (WJARR 2024).
+
+Two evaluations:
+  1. Paper protocol   - random stratified 80/20 split of windows (subjects mixed).
+  2. Subject-held-out - train on 30 subjects, test on 6 never-seen subjects
+                        (the honest "works on a new patient" number).
+Outputs -> models/: rf_split.joblib, rf_loso.joblib, metrics.json, *.png
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+
+import joblib
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, classification_report
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+from emg.core import CLASSES, FEATURE_NAMES, GESTURES, ROOT, all_subjects, build_dataset
+
+OUT = os.path.join(ROOT, "models")
+SEED = 42
+N_HELDOUT = 6
+LABELS = [GESTURES[c] for c in CLASSES]
+
+
+def make_model():
+    return make_pipeline(
+        StandardScaler(),
+        RandomForestClassifier(n_estimators=100, criterion="gini", random_state=SEED, n_jobs=-1),
+    )
+
+
+def bootstrap_ci(y, p, fn, n=1000, seed=SEED):
+    rng = np.random.default_rng(seed)
+    idx = np.arange(len(y))
+    vals = [fn(y[b], p[b]) for b in (rng.choice(idx, len(idx)) for _ in range(n))]
+    return [float(np.percentile(vals, 2.5)), float(np.percentile(vals, 97.5))]
+
+
+def expected_calibration_error(y, proba, classes, bins=10):
+    conf = proba.max(1)
+    pred = np.asarray(classes)[proba.argmax(1)]
+    correct = (pred == y).astype(float)
+    edges = np.linspace(0, 1, bins + 1)
+    ece, curve = 0.0, []
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        m = (conf > lo) & (conf <= hi)
+        if m.any():
+            ece += m.mean() * abs(correct[m].mean() - conf[m].mean())
+            curve.append([float(conf[m].mean()), float(correct[m].mean()), int(m.sum())])
+    return float(ece), curve
+
+
+def evaluate(name, model, X, y, groups=None, attempts=None):
+    proba = model.predict_proba(X)
+    classes = model.classes_
+    pred = classes[proba.argmax(1)]
+    acc = accuracy_score(y, pred)
+    f1 = f1_score(y, pred, average="macro")
+    cm = confusion_matrix(y, pred, labels=CLASSES)
+    ece, curve = expected_calibration_error(y, proba, classes)
+    res = dict(
+        name=name,
+        n_windows=int(len(y)),
+        accuracy=float(acc),
+        accuracy_ci95=bootstrap_ci(y, pred, accuracy_score),
+        macro_f1=float(f1),
+        macro_f1_ci95=bootstrap_ci(y, pred, lambda a, b: f1_score(a, b, average="macro")),
+        confusion_matrix=cm.tolist(),
+        per_class=classification_report(y, pred, labels=CLASSES, target_names=LABELS, output_dict=True, zero_division=0),
+        ece=ece,
+        reliability=curve,
+    )
+    if groups is not None:
+        res["per_subject_accuracy"] = {int(g): float(accuracy_score(y[groups == g], pred[groups == g])) for g in np.unique(groups)}
+    if attempts is not None:
+        # attempt-level decision: average class probabilities over all windows of one gesture attempt
+        a_true, a_pred = [], []
+        for key in np.unique(attempts):
+            m = attempts == key
+            a_true.append(y[m][0])
+            a_pred.append(classes[proba[m].mean(0).argmax()])
+        res["attempt_accuracy"] = float(accuracy_score(a_true, a_pred))
+        res["n_attempts"] = len(a_true)
+
+    print(f"\n=== {name} ===")
+    print(f"windows: {len(y)}")
+    print(f"accuracy : {acc:.4f}  (95% CI {res['accuracy_ci95'][0]:.4f}-{res['accuracy_ci95'][1]:.4f})")
+    print(f"macro F1 : {f1:.4f}  (95% CI {res['macro_f1_ci95'][0]:.4f}-{res['macro_f1_ci95'][1]:.4f})")
+    print(f"ECE      : {ece:.4f}")
+    if "attempt_accuracy" in res:
+        print(f"attempt-level accuracy: {res['attempt_accuracy']:.4f} over {res['n_attempts']} attempts")
+    if "per_subject_accuracy" in res:
+        print("per held-out subject:", {k: round(v, 3) for k, v in res["per_subject_accuracy"].items()})
+    print("confusion matrix (rows=true, cols=pred):", LABELS)
+    print(cm)
+    plot_cm(cm, f"{name}", os.path.join(OUT, f"cm_{name}.png"))
+    return res
+
+
+def plot_cm(cm, title, path):
+    cmn = cm / cm.sum(1, keepdims=True).clip(min=1)
+    fig, ax = plt.subplots(figsize=(5.4, 4.6), dpi=130)
+    im = ax.imshow(cmn, cmap="viridis", vmin=0, vmax=1)
+    ax.set_xticks(range(len(LABELS)), LABELS, rotation=40, ha="right", fontsize=8)
+    ax.set_yticks(range(len(LABELS)), LABELS, fontsize=8)
+    for i in range(len(LABELS)):
+        for j in range(len(LABELS)):
+            ax.text(j, i, f"{cmn[i, j]:.2f}", ha="center", va="center", fontsize=7,
+                    color="black" if cmn[i, j] > 0.6 else "white")
+    ax.set_xlabel("Predicted")
+    ax.set_ylabel("True")
+    ax.set_title(title, fontsize=10)
+    fig.colorbar(im, ax=ax, fraction=0.046)
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    t0 = time.time()
+    subjects = all_subjects()
+    print(f"Loading {len(subjects)} subjects and extracting features (200 ms windows, 50% overlap)...")
+    df = build_dataset(subjects)
+    X = df[FEATURE_NAMES].to_numpy()
+    y = df["y"].to_numpy()
+    g = df["subject"].to_numpy()
+    att = (df["subject"].astype(str) + "-" + df["series"].astype(str) + "-" + df["attempt"].astype(str)).to_numpy()
+    print(f"{len(df)} windows x {X.shape[1]} features in {time.time() - t0:.1f}s; class counts:",
+          df["y"].value_counts().sort_index().to_dict())
+
+    # 1. paper protocol: random 80/20 split
+    Xtr, Xte, ytr, yte, atr, ate = train_test_split(X, y, att, test_size=0.2, random_state=SEED, stratify=y)
+    m_split = make_model().fit(Xtr, ytr)
+    r_split = evaluate("random_80_20", m_split, Xte, yte)
+
+    # 2. subject-held-out: 30 train / 6 unseen test subjects
+    rng = np.random.default_rng(SEED)
+    heldout = sorted(int(s) for s in rng.choice(subjects, N_HELDOUT, replace=False))
+    te = np.isin(g, heldout)
+    m_loso = make_model().fit(X[~te], y[~te])
+    r_loso = evaluate("subject_heldout", m_loso, X[te], y[te], groups=g[te], attempts=att[te])
+
+    rf = m_loso.named_steps["randomforestclassifier"]
+    importances = dict(zip(FEATURE_NAMES, map(float, rf.feature_importances_)))
+
+    joblib.dump(m_split, os.path.join(OUT, "rf_split.joblib"), compress=3)
+    joblib.dump(m_loso, os.path.join(OUT, "rf_loso.joblib"), compress=3)
+    meta = dict(
+        model="RandomForestClassifier(n_estimators=100, criterion='gini', random_state=42) + StandardScaler",
+        features="RMS, WL, ZCR x 8 channels (24); 200 ms windows, 100 ms hop",
+        gestures=GESTURES,
+        train_subjects=[s for s in subjects if s not in heldout],
+        heldout_subjects=heldout,
+        random_split=r_split,
+        subject_heldout=r_loso,
+        feature_importance=importances,
+        generalization_gap=r_split["accuracy"] - r_loso["accuracy"],
+    )
+    with open(os.path.join(OUT, "metrics.json"), "w") as f:
+        json.dump(meta, f, indent=1)
+    print(f"\nHeld-out (unseen) subjects: {heldout}")
+    print(f"Generalization gap (random split - unseen subjects): {meta['generalization_gap'] * 100:.1f} pts")
+    print(f"Saved models + metrics to {OUT} in {time.time() - t0:.1f}s")
+
+
+if __name__ == "__main__":
+    main()

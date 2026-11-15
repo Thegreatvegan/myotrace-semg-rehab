@@ -1,0 +1,6 @@
+﻿data/raw/
+models/*.joblib
+__pycache__/
+*.pyc
+uploads/
+
