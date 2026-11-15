@@ -30,7 +30,7 @@
     </label>
   </div>
 </header>
-<div class="ruo">RESEARCH USE ONLY · Clinical decision-support prototype · Not a diagnostic device · Model trained on 30 subjects; demo patients are 6 subjects the model has never seen</div>
+<div class="ruo">RESEARCH USE ONLY · Clinical decision-support prototype · Not a diagnostic device · Data from healthy subjects (UCI) · Model trained on 30 subjects; demo patients are 6 subjects the model has never seen</div>
 
 <nav id="tabs">
   <button data-tab="report" class="active">Session report</button>
@@ -114,6 +114,19 @@
           <g id="thumb" style="transform-origin:70px 180px"><rect x="40" y="128" width="15" height="56" rx="7.5" transform="rotate(-28 47 156)"/></g>
         </g>
         <path id="motionarrow" d="" class="arrow"/>
+        <text x="100" y="14" text-anchor="middle">TOP VIEW · radial / ulnar</text>
+      </svg>
+      <svg id="handside" viewBox="0 0 220 270">
+        <text x="110" y="14" text-anchor="middle">SIDE VIEW · flexion / extension</text>
+        <rect x="0" y="122" width="92" height="40" rx="12" class="arm"/>
+        <text x="40" y="186" text-anchor="middle">forearm</text>
+        <g id="sideg" style="transform-origin:90px 142px">
+          <rect x="84" y="124" width="62" height="36" rx="14" class="palm"/>
+          <g id="sidefingers" style="transform-origin:140px 142px"><rect x="136" y="128" width="58" height="22" rx="11" class="sidefinger"/></g>
+          <rect x="112" y="116" width="34" height="13" rx="6.5" class="sidefinger" transform="rotate(-12 112 122)"/>
+          <text x="118" y="176" text-anchor="middle" class="palmlbl">palm ↓</text>
+        </g>
+        <path id="sidearrow" d="" class="arrow"/>
       </svg>
       <div class="pred"><span id="predlabel">—</span><span id="predconf" class="mono"></span></div>
       <div id="probbars" class="probbars"></div>
@@ -126,19 +139,26 @@
 <!-- ============ PROGRESS ============ -->
 <section id="progress" class="tab">
   <div class="card">
-    <h2>Session 1 → Session 2: change in control score</h2>
+    <ul class="flags"><li><b>Method demo:</b> both sessions recorded from a healthy subject on the same visit, not real recovery data.</li></ul>
+    <h2 style="margin-top:12px">Session 1 → Session 2: change in control score</h2>
     <div class="legend"><span class="sw s1"></span>Session 1 <span class="sw s2"></span>Session 2</div>
     <svg id="progchart" viewBox="0 0 720 280"></svg>
   </div>
   <div class="card">
     <h2>Statistical comparison</h2>
     <div class="tablewrap"><table id="progtable"></table></div>
-    <p class="note">Two-sided Mann–Whitney U on window-level intended-class probabilities; effect size is Cliff's δ (|δ| &lt; 0.147 negligible, &lt; 0.33 small, &lt; 0.474 medium, otherwise large; Romano et al. 2006). Overlapping windows are not independent, so p-values are optimistic; read effect size first. The UCI series are recorded in the same visit and stand in for longitudinal sessions here.</p>
+    <p class="note">Two-sided Mann–Whitney U on window-level intended-class probabilities; effect size is Cliff's δ (|δ| &lt; 0.147 negligible, &lt; 0.33 small, &lt; 0.474 medium, otherwise large; Romano et al. 2006). Overlapping windows are not independent, so p-values are optimistic; read effect size first.</p>
   </div>
 </section>
 
 <!-- ============ VALIDATION ============ -->
 <section id="validation" class="tab">
+  <div class="card">
+    <h2>Accuracy at a glance</h2>
+    <div class="acc4" id="accglance"></div>
+    <p class="note"><b>Why the numbers differ:</b> random splits put the same person's data in both train and test, which inflates accuracy. Only the held-out-subject numbers show how the model does on a new patient.</p>
+  </div>
+  <div class="card" id="calcard"></div>
   <div class="grid2" id="valcards"></div>
   <div class="grid2">
     <div class="card"><h2>Confusion matrix · random 80/20 (paper protocol)</h2><img src="/figures/cm_random_80_20.png" class="cm light" alt=""></div>
@@ -164,7 +184,7 @@
       <div class="ctitle">Improving Fast EMG Classification for Hand Gesture Recognition</div>
       <div>Montecinos et al., Department of Mechanical Engineering, Universidad de Chile. <i>Sensors</i> 2025, 25(22), 6980.</div>
       <a href="https://www.mdpi.com/1424-8220/25/22/6980" target="_blank" rel="noopener">mdpi.com/1424-8220/25/22/6980</a>
-      <p>Compares RF, SVM and ANN on healthy and <b>post-stroke</b> cohorts and cites the WJARR 2024 Random-Forest hyperparameter findings. Reports ~90 % intra-patient but only 35–40 % cross-patient accuracy in stroke patients. That gap is why MyoTrace reports a subject-held-out estimate alongside the paper protocol.</p>
+      <p>Montecinos et al., <i>Sensors</i> 2025, a post-stroke EMG study, cites this work. It reports about 90 % intra-patient but only 35–40 % cross-patient accuracy, which is why MyoTrace reports a held-out-subject estimate and tests per-patient calibration.</p>
     </div>
     <h2>What MyoTrace adds</h2>
     <ul class="adds">

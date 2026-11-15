@@ -1,6 +1,6 @@
 # MyoTrace: sEMG rehabilitation analytics
 
-A dashboard for stroke and amputee rehab clinicians. Upload a patient's 8-channel surface-EMG session and MyoTrace:
+A dashboard for stroke and amputee rehab clinicians. Upload a patient's 8-channel surface-EMG session and MyoTrace opens with four plain-English cards: weakest movement, fatigue, compensation (e.g. "trying ulnar deviation → does wrist flexion 89 % of the time") and overall motor control against a healthy reference. Underneath it:
 
 - **decodes** which hand/wrist gesture was attempted in every 200 ms window,
 - **scores motor control** per gesture (0–100) and puts each score against a reference cohort (z-score, percentile),
@@ -31,13 +31,29 @@ The repo includes a `render.yaml` blueprint. In Render, choose **New → Bluepri
 
 `StandardScaler → RandomForestClassifier(n_estimators=100, criterion="gini", random_state=42)` on 24 features: RMS, waveform length and zero-crossing rate for each of the 8 channels. Windows are 200 ms with 50 % overlap. The data is the UCI *EMG data for gestures* set (MYO armband, 36 subjects), classes 1–6. Class 0 (unmarked) and class 7 (extended palm, not done by all subjects) are dropped.
 
-| Evaluation | Accuracy [95 % CI] | Macro-F1 | ECE |
-|---|---|---|---|
-| Paper protocol: random 80/20 window split | 95.0 % [94.2–95.8] | 0.950 | 0.106 |
-| **6 unseen subjects** (train on 30) | **76.7 % [74.9–78.4]** | 0.767 | 0.036 |
-| Unseen subjects, attempt-level (probabilities averaged per attempt) | 78.5 % (144 attempts) | | |
+| Evaluation | Accuracy |
+|---|---|
+| Published paper (WJARR 2024), random split | 98.68 % |
+| Our replication: random 80/20 window split | 95.0 % [94.2–95.8] |
+| **6 held-out subjects** (train on 30) | **76.7 % [74.9–78.4]** |
+| Held-out subjects, second attempts only, no calibration | 74.5 % |
+| **Held-out subjects + 1-attempt calibration** | **89.0 %** |
 
-The 18-point gap is the honest cost of generalising to a new person. Montecinos et al. (Sensors 2025) report the same pattern in stroke patients. The dashboard uses the subject-held-out model, and the demo patients are those 6 unseen subjects. Exact numbers are reprinted by `train.py`.
+Random splits put the same person's data in both train and test, which inflates accuracy. Only the held-out-subject rows estimate performance on a new patient. The dashboard uses the model trained on 30 subjects, and the demo patients are the 6 held-out subjects.
+
+### Per-patient calibration (`calibration.py`)
+
+In each session, the patient's first attempt of every gesture is the calibration block, and accuracy is measured only on their second attempts. No evaluation window is ever used for tuning.
+
+| Method | Held-out accuracy | Kept? |
+|---|---|---|
+| No calibration | 74.5 % | baseline |
+| Rest-baseline z-scoring per channel and feature | 74.6 % | no: +0.1 pt is noise |
+| Rest-baseline z-scoring on log features | 55.3 % | no: worse |
+| **Fine-tune RF with the first attempt of each gesture (weight 5)** | **89.0 %** | **yes** |
+| Rest z-scoring + fine-tune | 89.4 % | no: not better than fine-tune alone |
+
+The calibrated decoder is validated offline and reported on the Validation tab. Session reports still score with the uncalibrated model, so they stay comparable with the reference cohort, whose ranges were computed without calibration. `train.py` reruns this experiment and prints the numbers.
 
 ## Clinical metrics
 
@@ -60,6 +76,8 @@ emg/analysis.py    control score, norms, synergy, fatigue, session comparison
 app/server.py      FastAPI: /api/meta, /api/report, /api/progress, /api/upload, /ws/stream
 web/               single-page frontend (plain HTML/JS/SVG/canvas, no build step)
 ```
+
+**Demo file:** `demo_patient.csv` is session 1 of UCI subject 3, one of the 6 subjects held out of training. Upload it with the **Upload EMG** button to get a full report.
 
 **Upload format:** CSV or TSV with columns `time` (ms), `ch1..ch8` (or `channel1..channel8`) and `class` (1–6 = instructed gesture, 0 = pause). Select two files to get the Progress view. Files without `class` are decoded only.
 

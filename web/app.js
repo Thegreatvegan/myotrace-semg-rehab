@@ -229,14 +229,34 @@ async function loadProgress() {
 let META_TEMPLATES = {};
 function renderValidation() {
   META_TEMPLATES = META.templates || {};
+  const C = META.calibration;
+  const tile = (cls, big, lab, how) => `<div class="${cls}"><div class="big">${big}</div><div class="lab">${lab}</div><div class="how">${how}</div></div>`;
+  $("#accglance").innerHTML = [
+    tile("inflated", "98.68%", "Published paper (WJARR 2024)", "Random split · same people in train and test"),
+    tile("inflated", pct(META.random_split.accuracy), "Our replication", "Random 80/20 window split · same people in train and test"),
+    tile("honest", pct(META.subject_heldout.accuracy), "New patients (held-out subjects)", `Trained on 30 people, tested on 6 never seen`),
+    C ? tile("honest", pct(C["baseline+finetune"].accuracy), "New patients + 1-attempt calibration", "Patient performs each gesture once first; scored on their later attempts") : "",
+  ].join("");
+  if (C) {
+    const row = (k, label, kept) => `<tr><td>${label}</td><td>${pct(C[k].accuracy)}</td><td>${fmt(C[k].macro_f1, 3)}</td><td>${sgn((C[k].accuracy - C.baseline.accuracy) * 100, 1)} pts</td><td>${kept}</td></tr>`;
+    $("#calcard").innerHTML = `<h2>Per-patient calibration (held-out subjects)</h2>
+      <div class="tablewrap"><table><tr><th>Method</th><th>Accuracy</th><th>Macro-F1</th><th>vs. before</th><th>Kept?</th></tr>
+      ${row("baseline", "Before: no calibration", "reference")}
+      ${row("rest_z", "Rest-baseline z-scoring (per channel and feature)", '<span class="pill warn">no, gain is noise</span>')}
+      ${row("rest_logz", "Rest-baseline z-scoring on log features", '<span class="pill bad">no, worse</span>')}
+      ${row("baseline+finetune", "<b>Fine-tune with the first attempt of each gesture</b>", '<span class="pill ok">yes</span>')}
+      ${row("rest_z+finetune", "Rest z-scoring + fine-tune", '<span class="pill warn">no, not better than fine-tune alone</span>')}
+      </table></div>
+      <p class="note">Protocol: in each session, the patient's first attempt of every gesture is the calibration block; accuracy is measured only on their second attempts (${C._protocol.n_eval_windows} windows from subjects S${C._protocol.heldout.join(", S")}). Calibration windows are never scored. The uncalibrated "before" here (${pct(C.baseline.accuracy)}) is lower than the ${pct(META.subject_heldout.accuracy)} headline because it is measured on second attempts only. The calibrated decoder is validated offline; session reports still use the uncalibrated model, so they stay comparable with the reference cohort.</p>`;
+  }
   const card = (title, m, sub) => `<div class="card"><h2>${title}</h2>
     <div class="metric">${pct(m.accuracy)} <small>accuracy [${pct(m.accuracy_ci95[0])}–${pct(m.accuracy_ci95[1])}]</small></div>
     <div class="mono">macro-F1 ${fmt(m.macro_f1, 3)} [${fmt(m.macro_f1_ci95[0], 3)}–${fmt(m.macro_f1_ci95[1], 3)}] · ECE ${fmt(m.ece, 3)} · ${m.n_windows} windows</div>
     ${m.attempt_accuracy ? `<div class="mono">attempt-level accuracy ${pct(m.attempt_accuracy)} (${m.n_attempts} attempts)</div>` : ""}
     <p class="note">${sub}</p></div>`;
   $("#valcards").innerHTML =
-    card("Paper protocol · random 80/20 window split", META.random_split, "Same subjects in train and test, and overlapping windows can sit on both sides of the split. This matches the WJARR 2024 setup (reported 98.68 %), but it estimates within-person performance.") +
-    card("Clinical protocol · 6 subjects never seen in training", META.subject_heldout, `Trained on 30 subjects, tested on S${META.heldout_subjects.join(", S")}. This is the honest estimate for a new patient. Generalisation gap: <b>${fmt(META.generalization_gap * 100)} points</b>. Montecinos et al. (Sensors 2025) saw the same effect in stroke patients (≈90 % within-patient vs 35–40 % cross-patient).`);
+    card("Random 80/20 window split", META.random_split, "Same subjects in train and test, and overlapping windows can sit on both sides of the split. This estimates within-person performance.") +
+    card("6 subjects never seen in training", META.subject_heldout, `Trained on 30 subjects, tested on S${META.heldout_subjects.join(", S")}. Generalisation gap: <b>${fmt(META.generalization_gap * 100)} points</b>.`);
   // reliability diagram
   const s = $("#reliab"), L = 40, T = 10, S = 240;
   const X = (v) => L + v * S, Y = (v) => T + S - v * S;
@@ -341,15 +361,30 @@ $("#play").onclick = () => {
 };
 
 // SVG hand: dorsal view of a right hand (thumb = radial side, on the left)
+// top view: deviation (in-plane rotation) + fist; flexion/extension shown only as slight foreshortening here
 const POSES = {
   1: { hand: "none", finger: "none", thumb: "none", arrow: "" },
   2: { hand: "translateY(10px)", finger: "scaleY(0.36)", thumb: "rotate(38deg) translate(10px,-6px)", arrow: "" },
-  3: { hand: "translateY(30px) scaleY(0.58)", finger: "scaleY(0.85)", thumb: "rotate(8deg)", arrow: "M150 120 Q172 160 150 196" },
-  4: { hand: "scaleY(0.62) skewX(-4deg)", finger: "scaleY(1.05)", thumb: "rotate(-6deg)", arrow: "M150 196 Q172 160 150 120" },
+  3: { hand: "translateY(14px) scaleY(0.8)", finger: "none", thumb: "none", arrow: "" },
+  4: { hand: "translateY(14px) scaleY(0.8)", finger: "none", thumb: "none", arrow: "" },
   5: { hand: "rotate(-24deg)", finger: "none", thumb: "none", arrow: "M70 40 Q40 60 36 96" },
   6: { hand: "rotate(28deg)", finger: "none", thumb: "none", arrow: "M130 40 Q160 60 164 96" },
 };
+// side view (thumb toward viewer, palm down): wrist pivots down for flexion, up for extension
+const SIDE = {
+  1: { hand: "none", fing: "none", arrow: "" },
+  2: { hand: "none", fing: "rotate(80deg) scaleX(0.6)", arrow: "" },
+  3: { hand: "rotate(55deg)", fing: "rotate(10deg)", arrow: "M170 150 Q178 205 130 228" },
+  4: { hand: "rotate(-55deg)", fing: "rotate(-8deg)", arrow: "M170 134 Q178 80 130 56" },
+  5: { hand: "none", fing: "none", arrow: "" },
+  6: { hand: "none", fing: "none", arrow: "" },
+};
 function pose(g) {
+  const s = SIDE[g] || SIDE[1];
+  $("#sideg").style.transform = s.hand;
+  $("#sidefingers").style.transform = s.fing;
+  $("#sidearrow").setAttribute("d", s.arrow);
+  document.querySelectorAll(".sidefinger,#handside .palm").forEach((e) => (e.style.stroke = GCOL[g]));
   const p = POSES[g] || POSES[1];
   $("#handg").style.transform = p.hand;
   document.querySelectorAll(".finger").forEach((f) => (f.style.transform = p.finger));

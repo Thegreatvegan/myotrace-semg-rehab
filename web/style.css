@@ -63,7 +63,11 @@ svg text{fill:var(--muted);font-family:var(--mono);font-size:10px}
 .livegrid{display:grid;grid-template-columns:1fr 320px;gap:16px}
 #traces{width:100%;height:auto;background:#060b11;border-radius:6px;display:block}
 .handcard{text-align:center}
-#hand{width:190px;height:240px}
+#hand{width:140px;height:190px;vertical-align:top}
+#handside{width:150px;height:190px;vertical-align:top}
+.sidefinger{fill:url(#skin);stroke:var(--accent);stroke-width:1.4}
+#sideg,#sidefingers{transition:transform .35s cubic-bezier(.3,.7,.3,1);transform-box:view-box}
+.palmlbl{font-size:9px}
 .arm{fill:#1a2b3b;stroke:#2e4a63}
 .palm,.finger rect,#thumb rect{fill:url(#skin);stroke:var(--accent);stroke-width:1.4}
 #handg,.finger,#thumb{transition:transform .35s cubic-bezier(.3,.7,.3,1);transform-box:view-box}
@@ -90,6 +94,11 @@ details.detail>summary{cursor:pointer;padding:12px 16px;background:var(--panel);
 details.detail>summary::before{content:"▸ ";color:var(--muted)}details.detail[open]>summary::before{content:"▾ "}
 @media (max-width:900px){.summary{grid-template-columns:1fr 1fr}}
 @media (max-width:560px){.summary{grid-template-columns:1fr}}
+.acc4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.acc4>div{background:var(--panel2);border-radius:8px;padding:12px 14px;border-top:3px solid var(--line)}
+.acc4 .big{font:600 30px var(--mono)}.acc4 .lab{font-size:13px;font-weight:500}.acc4 .how{font-size:12px;color:var(--muted)}
+.acc4 .inflated{border-top-color:#5f7b96}.acc4 .honest{border-top-color:var(--accent)}
+@media (max-width:900px){.acc4{grid-template-columns:1fr 1fr}}
 #ring{width:190px}
 #reliab{width:100%;max-width:380px;display:block;margin:auto}
 #scorechart,#progchart{width:100%;display:block}
