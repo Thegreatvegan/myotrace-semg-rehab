@@ -5,3 +5,7 @@ __pycache__/
 uploads/
 
 data/*.pkl
+
+# PhysioMio (DUA: no redistribution)
+validation/physiomio/data/
+validation/physiomio/cache/
