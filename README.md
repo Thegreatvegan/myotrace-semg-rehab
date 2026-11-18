@@ -55,6 +55,20 @@ In each session, the patient's first attempt of every gesture is the calibration
 
 The calibrated decoder is validated offline and reported on the Validation tab. Session reports still score with the uncalibrated model, so they stay comparable with the reference cohort, whose ranges were computed without calibration. `train.py` reruns this experiment and prints the numbers.
 
+## Stroke validation (PhysioMio)
+
+`validation/physiomio/` tests MyoTrace on 48 stroke patients from the PhysioMio HD-sEMG dataset (Ilg et al., *Sci Data* 2026), under a [preregistered plan](validation/physiomio/PREREGISTRATION.md). An 8-electrode armband is emulated from the 64-electrode array, and the decoder is trained leave-one-patient-out on unaffected arms.
+
+| Endpoint | Result |
+|---|---|
+| **Primary:** affected-arm Motor Control Index vs clinician rating sum (0–30), first session | **ρ = 0.59 [0.33, 0.78], n = 48. Passes ρ ≥ 0.5** |
+| Asymmetry (affected / unaffected) vs rating | ρ = 0.52, Holm p = 0.001 |
+| Co-contraction, synergies, isolation, consistency vs rating | all \|ρ\| ≤ 0.14, not significant |
+| Within-patient change (ΔMCI vs Δrating) | ρ = −0.09, not significant: change tracking is not validated |
+| UCI-trained model applied directly | at chance: a decoder must be trained on the same electrode montage |
+
+PhysioMio has no Fugl-Meyer total, so the anchor is the sum of the examiner's FMA-style 0/1/2 ratings of 15 gestures. Full results, figures and limitations are in [results.md](validation/physiomio/results.md). Reproduce them with `python validation/physiomio/run.py`; this needs the dataset, which is under a data usage agreement and is not included in the repo.
+
 ## Clinical metrics
 
 | Metric | Definition |

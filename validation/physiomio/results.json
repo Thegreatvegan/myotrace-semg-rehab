@@ -1,0 +1,169 @@
+{
+  "primary": {
+    "test": "Spearman",
+    "n": 48,
+    "est": 0.5869825358252744,
+    "lo": 0.3318266993799043,
+    "hi": 0.7808266735545798,
+    "p": 1.1592729763292528e-05,
+    "boot_degenerate": 0
+  },
+  "passed": true,
+  "secondary": {
+    "(a) Asymmetry (affected / unaffected MCI)": {
+      "test": "Spearman",
+      "n": 48,
+      "est": 0.5151792272017733,
+      "lo": 0.2524103152859084,
+      "hi": 0.7180008088738117,
+      "p": 0.00017906493134565781,
+      "boot_degenerate": 0,
+      "p_holm": 0.001074389588073947
+    },
+    "(b1) Co-contraction index": {
+      "test": "Spearman",
+      "n": 48,
+      "est": 0.14338919617622684,
+      "lo": -0.15977144167380086,
+      "hi": 0.4292123021652905,
+      "p": 0.33091160448225854,
+      "boot_degenerate": 0,
+      "p_holm": 1.0
+    },
+    "(b2) Synergy count (NMF, VAF ≥ 95 %)": {
+      "test": "Spearman",
+      "n": 48,
+      "est": 0.03450292679237107,
+      "lo": -0.24642647514169835,
+      "hi": 0.32168923587623033,
+      "p": 0.8159078383995542,
+      "boot_degenerate": 0,
+      "p_holm": 1.0
+    },
+    "(b3) Isolation": {
+      "test": "Spearman",
+      "n": 48,
+      "est": -0.13295298477901854,
+      "lo": -0.418005269392266,
+      "hi": 0.17129825746235136,
+      "p": 0.3676664816508064,
+      "boot_degenerate": 0,
+      "p_holm": 1.0
+    },
+    "(b4) Consistency (same-day recordings)": {
+      "test": "Spearman",
+      "n": 38,
+      "est": -0.0530644603102688,
+      "lo": -0.3421002446764264,
+      "hi": 0.24548597827310578,
+      "p": 0.7516935072232152,
+      "boot_degenerate": 0,
+      "p_holm": 1.0
+    },
+    "(c1) ΔMCI vs Δ rating sum, first → last session": {
+      "test": "Spearman",
+      "n": 38,
+      "est": -0.08981167524178861,
+      "lo": -0.39070663885383045,
+      "hi": 0.2357546270473897,
+      "p": 0.5918011513871169,
+      "boot_degenerate": 0,
+      "p_holm": 1.0
+    },
+    "(c2) Mixed model MCI ~ rating + (1|patient)": {
+      "test": "LMM slope (MCI points per rating point)",
+      "n": 48,
+      "n_obs": 128,
+      "est": 1.3482568660933163,
+      "lo": 0.8705260037165892,
+      "hi": 1.8259877284700434,
+      "p": 3.1763033140825916e-08,
+      "p_holm": 2.5410426512660733e-07
+    },
+    "(d) Decoder accuracy, affected − unaffected": {
+      "test": "Wilcoxon signed-rank (median paired difference)",
+      "n": 48,
+      "est": -0.1381578947368421,
+      "lo": -0.19078947368421062,
+      "hi": -0.06907894736842102,
+      "p": 3.4943523327148666e-05,
+      "p_holm": 0.00024460466329004067
+    }
+  },
+  "sensitivity": {
+    "S1 All 64 channels, 2048 Hz": {
+      "test": "Spearman",
+      "n": 48,
+      "est": 0.6154646960968221,
+      "lo": 0.37931373210176483,
+      "hi": 0.7822096508753822,
+      "p": 3.2328623775193754e-06,
+      "boot_degenerate": 0
+    },
+    "S2 All 8 unresisted gestures": {
+      "test": "Spearman",
+      "n": 48,
+      "est": 0.6510130411685628,
+      "lo": 0.4211680739088469,
+      "hi": 0.8104302279349958,
+      "p": 5.444057506180382e-07,
+      "boot_degenerate": 0
+    },
+    "S3 UCI-trained MyoTrace model, no retraining": {
+      "test": "Spearman",
+      "n": 48,
+      "est": 0.1362790781170159,
+      "lo": -0.14701865308323706,
+      "hi": 0.4084520667198752,
+      "p": 0.35569461069676744,
+      "boot_degenerate": 0
+    },
+    "S4 Rating sum of the 3 matched gestures (0–6)": {
+      "test": "Spearman",
+      "n": 48,
+      "est": 0.5557703306595102,
+      "lo": 0.2990210971725094,
+      "hi": 0.7523206039468742,
+      "p": 4.11772785555894e-05,
+      "boot_degenerate": 0
+    }
+  },
+  "descriptive": {
+    "n_patients": 48,
+    "mci_affected_median": 48.440789473684205,
+    "mci_affected_iqr": [
+      29.85745614035088,
+      63.796052631578945
+    ],
+    "mci_unaffected_median": 66.90789473684211,
+    "mci_unaffected_iqr": [
+      56.328947368421055,
+      73.44736842105263
+    ],
+    "acc_affected_median": 0.6513157894736843,
+    "acc_unaffected_median": 0.7927631578947368,
+    "acc_affected_pooled": 0.6695339510441156,
+    "acc_unaffected_pooled": 0.7777295105705184,
+    "z_below_1p5": 19,
+    "rating_median": 22.5,
+    "rating_range": [
+      0.0,
+      30.0
+    ],
+    "mdc": {
+      "n": 43,
+      "sd_diff": 11.488934309719918,
+      "sem": 8.12390335900974,
+      "mdc95": 22.518311247051038
+    },
+    "n_long": 38,
+    "n_change_gt_mdc": 3,
+    "d_rating_median": 0.75,
+    "acc_uci_pooled": 0.25004502971961495,
+    "acc_s1_median": 0.7401315789473684,
+    "n_consistency": 38,
+    "flexor_groups_mode": "[1, 2, 3]",
+    "extensor_groups_mode": "[0, 6, 7]",
+    "runtime_s": 550
+  }
+}
