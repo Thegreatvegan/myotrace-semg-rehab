@@ -60,14 +60,14 @@ def read_recording(path_or_buf) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------- windowing
-def window_features(df: pd.DataFrame, keep_unlabeled: bool = False) -> dict:
+def window_features(df: pd.DataFrame, keep_unlabeled: bool = False, n_ch: int = N_CH) -> dict:
     """Vectorised sliding-window features via cumulative sums.
 
     Returns dict with X (n,24), y (n,), attempt (n,) run id of contiguous gesture block,
     t (n,) window start in ms, mdf (n,8) median frequency per channel (fatigue marker).
     """
     t = df["time"].to_numpy(dtype=float)
-    x = df[[f"ch{i}" for i in range(1, N_CH + 1)]].to_numpy(dtype=float)
+    x = df[[f"ch{i}" for i in range(1, n_ch + 1)]].to_numpy(dtype=float)
     c = df["class"].to_numpy(dtype=int)
 
     # contiguous runs of the same class -> attempt ids
@@ -88,9 +88,9 @@ def window_features(df: pd.DataFrame, keep_unlabeled: bool = False) -> dict:
     n = (e - s)[:, None].astype(float)
     sq = csum(x ** 2)
     rms = np.sqrt((sq[e] - sq[s]) / n)
-    ad = csum(np.vstack([np.zeros((1, N_CH)), np.abs(np.diff(x, axis=0))]))
+    ad = csum(np.vstack([np.zeros((1, n_ch)), np.abs(np.diff(x, axis=0))]))
     wl = ad[e] - ad[s + 1]  # sum |x_i - x_{i-1}| inside the window
-    zc_ind = np.vstack([np.zeros((1, N_CH)), (np.sign(x[1:]) * np.sign(x[:-1]) < 0).astype(float)])
+    zc_ind = np.vstack([np.zeros((1, n_ch)), (np.sign(x[1:]) * np.sign(x[:-1]) < 0).astype(float)])
     zc = csum(zc_ind)
     zcr = (zc[e] - zc[s + 1]) / n
 
@@ -113,15 +113,15 @@ def median_frequency(x, s, e, t) -> np.ndarray:
     """Median power frequency (Hz) per window per channel - classic EMG fatigue index
     (spectral compression toward lower frequencies with fatigue; Merletti & Parker 2004)."""
     if len(s) == 0:
-        return np.zeros((0, N_CH))
+        return np.zeros((0, x.shape[1]))
     fs = 1000.0 / max(np.median(np.diff(t)), 1e-6)
     L = 200
-    out = np.zeros((len(s), N_CH))
+    out = np.zeros((len(s), x.shape[1]))
     freqs = np.fft.rfftfreq(L, 1 / fs)
     for i, (a, b) in enumerate(zip(s, e)):
         seg = x[a:b]
         if len(seg) < L:
-            seg = np.vstack([seg, np.zeros((L - len(seg), N_CH))])
+            seg = np.vstack([seg, np.zeros((L - len(seg), x.shape[1]))])
         seg = seg[:L] - seg[:L].mean(axis=0)
         p = np.abs(np.fft.rfft(seg * np.hanning(L)[:, None], axis=0)) ** 2
         cp = np.cumsum(p, axis=0)
