@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import logging
 import os
 import time
 import uuid
@@ -21,6 +22,8 @@ from emg.analysis import MODELS, add_physiology, analyze, compare_sessions, load
 from emg.core import (CLASSES, FEATURE_NAMES, GESTURES, HOP_MS, N_CH, ROOT, build_dataset, read_recording,
                       subject_files, window_features)
 from train import make_model
+
+log = logging.getLogger("uvicorn.error")
 
 app = FastAPI(title="MyoTrace - EMG rehabilitation analytics")
 MODEL = joblib.load(os.path.join(MODELS, "rf_loso.joblib"))  # trained on 30 subjects only
@@ -321,13 +324,30 @@ async def stream(ws: WebSocket, pid: str, series: int, speed: float = 1.0):
     try:
         df = sessions(pid)[series - 1]
     except Exception:  # noqa: BLE001
+        await ws.send_json({"type": "error", "text": "Unknown patient or session"})
         await ws.close(code=4404)
         return
-    w = window_features(df, keep_unlabeled=True)
-    proba = MODEL.predict_proba(w["X"])
-    cls = MODEL.classes_
-    t = df["time"].to_numpy(float)
-    x = df[[f"ch{i}" for i in range(1, N_CH + 1)]].to_numpy(float) * 1e5
+
+    def prepare():
+        # heavy work (windowing, FFT features, RF inference) runs off the event loop
+        w = window_features(df, keep_unlabeled=True)
+        proba = MODEL.predict_proba(w["X"])
+        t = df["time"].to_numpy(float)
+        x = df[[f"ch{i}" for i in range(1, N_CH + 1)]].to_numpy(float) * 1e5
+        return w, proba, MODEL.classes_, t, x
+
+    try:
+        w, proba, cls, t, x = await asyncio.to_thread(prepare)
+    except WebSocketDisconnect:
+        return
+    except Exception as e:  # noqa: BLE001
+        log.exception("stream setup failed for %s/%s", pid, series)
+        try:
+            await ws.send_json({"type": "error", "text": f"Playback setup failed: {type(e).__name__}: {e}"})
+            await ws.close(code=1011)
+        except Exception:  # noqa: BLE001
+            pass
+        return
     speed = float(min(max(speed, 0.25), 8))
     await ws.send_json({"type": "start", "n": int(len(proba)), "duration_s": float((t[-1] - t[0]) / 1000)})
     try:

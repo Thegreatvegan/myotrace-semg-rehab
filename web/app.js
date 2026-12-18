@@ -367,9 +367,11 @@ $("#play").onclick = () => {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   ws = new WebSocket(`${proto}://${location.host}/ws/stream/${PID}/${SERIES}?speed=${$("#speed").value}`);
   $("#play").textContent = "Stop playback";
+  $("#clock").textContent = "Preparing playback…";
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.type === "end") return stopStream();
+    if (m.type === "error") { stopStream(); $("#clock").textContent = m.text; return; }
     if (m.type !== "win") return;
     push(m.raw, m.true, m.pred);
     draw();
